@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Anton", sans-serif;
+  --font-condensed: "Fira Sans Condensed", sans-serif;
+  --font-sans: "Poppins", sans-serif;
+
+  --color-arena-bg: #08080A;
+  --color-arena-surface: #121318;
+  --color-arena-card: #181A22;
+  --color-arena-border: #262936;
+  --color-arena-accent: #CCFF00;
+  --color-arena-accent-hover: #B8E600;
+  --color-arena-live: #FF3B30;
+  --color-arena-muted: #9CA3AF;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-arena-bg);
+    color: #F4F4F6;
+    scroll-behavior: smooth;
+  }
+}
+
+@keyframes marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 28s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
