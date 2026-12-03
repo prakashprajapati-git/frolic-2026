@@ -1,31 +1,39 @@
-import { Trophy, Flame } from 'lucide-react'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import Layout from './components/layout/Layout';
+import Home from './pages/Home';
+import Events from './pages/Events';
+import Schedule from './pages/Schedule';
+import Leaderboard from './pages/Leaderboard';
+import Teams from './pages/Teams';
+import Gallery from './pages/Gallery';
+import Posters from './pages/Posters';
+import Sponsors from './pages/Sponsors';
+import About from './pages/About';
+import FAQ from './pages/FAQ';
+import AdminLogin from './pages/AdminLogin';
+import AdminDashboard from './pages/AdminDashboard';
 
 export default function App() {
   return (
-    <main className="min-h-screen bg-arena-bg text-white flex flex-col items-center justify-center p-6">
-      <div className="max-w-xl w-full bg-arena-card border border-arena-border rounded-2xl p-8 space-y-5">
-        <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-arena-surface border border-arena-border text-arena-accent font-condensed font-bold tracking-wider uppercase text-sm">
-          <Flame className="w-4 h-4" />
-          Design System Active
-        </div>
+    <BrowserRouter>
+      <Routes>
+        <Route element={<Layout />}>
+          <Route path="/" element={<Home />} />
+          <Route path="/events" element={<Events />} />
+          <Route path="/schedule" element={<Schedule />} />
+          <Route path="/leaderboard" element={<Leaderboard />} />
+          <Route path="/teams" element={<Teams />} />
+          <Route path="/gallery" element={<Gallery />} />
+          <Route path="/posters" element={<Posters />} />
+          <Route path="/sponsors" element={<Sponsors />} />
+          <Route path="/about" element={<About />} />
+          <Route path="/faq" element={<FAQ />} />
+        </Route>
 
-        <h1 className="font-display text-5xl sm:text-6xl tracking-wide uppercase leading-none">
-          FROLIC <span className="text-arena-accent">ARENA</span>
-        </h1>
-
-        <p className="font-condensed text-xl uppercase tracking-wider text-arena-muted">
-          7 Branches • 3 Days • Boys &amp; Girls Championships
-        </p>
-
-        <p className="text-sm text-gray-300 leading-relaxed">
-          Typography, dark arena surface tokens, and icon system are verified and ready for layout assembly.
-        </p>
-
-        <div className="pt-2 flex items-center gap-3 text-xs font-condensed uppercase tracking-widest text-arena-accent">
-          <Trophy className="w-4 h-4" />
-          <span>CSE • ME • CE • EEE • ECE • BCA • MCA</span>
-        </div>
-      </div>
-    </main>
-  )
+        <Route path="/admin/login" element={<AdminLogin />} />
+        <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </BrowserRouter>
+  );
 }
