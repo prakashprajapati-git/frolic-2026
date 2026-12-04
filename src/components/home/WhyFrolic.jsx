@@ -1,57 +1,113 @@
-import { useEffect, useState } from 'react';
-import { aboutData } from '../../data/about';
+import { useEffect, useRef, useState } from 'react'
 
-const DESKTOP_CARD_LAYOUT = [
-  { left: '19.166%', top: 'clamp(0px, 15.1822vw, 310.02px)', rotate: '7deg' },
-  { left: '38.605%', top: 'clamp(0px, 14.4138vw, 294.33px)', rotate: '-4deg' },
-  { left: '62.805%', top: 'clamp(0px, 16.3203vw, 333.26px)', rotate: '3deg' },
-  { left: '84.145%', top: 'clamp(0px, 17.0539vw, 348.24px)', rotate: '-8deg' },
-];
+const CHAPTER_CARDS = [
+  {
+    id: '01',
+    title: 'Purpose',
+    body: 'Every flame starts with a reason to burn. Frolic exists to carry energy forward — turning a single spark of belief into something a whole community can hold.',
+    left: '19.166%',
+    top: 'clamp(0px, 15.1822vw, 310.02px)',
+    restRotate: 7,
+    hoverRotate: 2,
+    hoverLift: '-73%',
+    waveDelay: '0ms',
+  },
+  {
+    id: '02',
+    title: 'Culture',
+    body: 'We’re shaped by the people who show up. Shared rituals, loud support and quiet respect — the everyday habits that make strangers feel like one team.',
+    left: '38.605%',
+    top: 'clamp(0px, 14.4138vw, 294.33px)',
+    restRotate: -4,
+    hoverRotate: 3,
+    hoverLift: '-71%',
+    waveDelay: '160ms',
+  },
+  {
+    id: '03',
+    title: 'Essence',
+    body: 'The torch is passed, never dropped. We honour what came before us and keep it alive by handing it on — hand to hand, generation to generation.',
+    left: '62.805%',
+    top: 'clamp(0px, 16.3203vw, 333.26px)',
+    restRotate: 3,
+    hoverRotate: 2.5,
+    hoverLift: '-77%',
+    waveDelay: '320ms',
+  },
+  {
+    id: '04',
+    title: 'Legacy',
+    body: 'Because moments matter more when they’re shared. Frolic gives every fan a reason to reach out, take the flame and make the next moment their own.',
+    left: '84.145%',
+    top: 'clamp(0px, 17.0539vw, 348.24px)',
+    restRotate: -8,
+    hoverRotate: 2.5,
+    hoverLift: '-80%',
+    waveDelay: '480ms',
+  },
+]
 
-function computeTimeLeft(targetIso) {
-  const targetMs = new Date(targetIso).getTime();
-  const diff = Math.max(0, targetMs - Date.now());
-  const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-  const hours = Math.floor((diff / (1000 * 60 * 60)) % 24);
-  const minutes = Math.floor((diff / (1000 * 60)) % 60);
-  const seconds = Math.floor((diff / 1000) % 60);
+// Update this to your exact FROLIC Day 1 kickoff date/time
+const TARGET_DATE = new Date('2026-12-28T09:00:00+05:30').getTime()
+
+function getTimeRemaining() {
+  const diff = Math.max(0, TARGET_DATE - Date.now())
+  const days = Math.floor(diff / (1000 * 60 * 60 * 24))
+  const hours = Math.floor((diff / (1000 * 60 * 60)) % 24)
+  const minutes = Math.floor((diff / (1000 * 60)) % 60)
+  const seconds = Math.floor((diff / 1000) % 60)
 
   return {
     days: String(days).padStart(2, '0'),
     hours: String(hours).padStart(2, '0'),
     minutes: String(minutes).padStart(2, '0'),
     seconds: String(seconds).padStart(2, '0'),
-  };
+  }
 }
 
 export default function WhyFrolic() {
-  const [hoveredIndex, setHoveredIndex] = useState(null);
-  const [timeLeft, setTimeLeft] = useState(() =>
-    computeTimeLeft(aboutData.countdownTarget)
-  );
+  const [activeIndex, setActiveIndex] = useState(null)
+  const [waveActive, setWaveActive] = useState(false)
+  const [timeLeft, setTimeLeft] = useState(getTimeRemaining)
+  const triggerRef = useRef(null)
 
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setTimeLeft(computeTimeLeft(aboutData.countdownTarget));
-    }, 1000);
+    const timer = setInterval(() => {
+      setTimeLeft(getTimeRemaining())
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [])
 
-    return () => window.clearInterval(timer);
-  }, []);
+  // Replay the 4-card wave jiggle every time the countdown/cards area enters view
+  useEffect(() => {
+    const node = triggerRef.current
+    if (!node) return
 
-  const countdownUnits = [
-    { label: 'Days', value: timeLeft.days, isSeconds: false },
-    { label: 'Hours', value: timeLeft.hours, isSeconds: false },
-    { label: 'Minutes', value: timeLeft.minutes, isSeconds: false },
-    { label: 'Seconds', value: timeLeft.seconds, isSeconds: true },
-  ];
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setWaveActive(entry.isIntersecting)
+      },
+      {
+        threshold: 0.2,
+        rootMargin: '-10% 0px -10% 0px',
+      },
+    )
+
+    observer.observe(node)
+    return () => observer.disconnect()
+  }, [])
+
+  const units = [
+    { label: 'Days', value: timeLeft.days, isAccent: false },
+    { label: 'Hours', value: timeLeft.hours, isAccent: false },
+    { label: 'Minutes', value: timeLeft.minutes, isAccent: false },
+    { label: 'Seconds', value: timeLeft.seconds, isAccent: true },
+  ]
 
   return (
-    <section
-      id="why-frolic"
-      className="relative overflow-x-clip bg-[#0c0908] text-[#fbeee0]"
-    >
+    <section id="why-frolic" className="relative overflow-x-clip bg-[#0c0908] text-[#fbeee0]">
       <div className="relative mx-auto w-full max-w-[2042px]">
-        {/* Top Header & Intro */}
+        {/* Top Editorial Heading Row */}
         <div
           className="flex flex-col lg:flex-row lg:items-start lg:justify-between"
           style={{
@@ -133,9 +189,7 @@ export default function WhyFrolic() {
               textIndent: 'clamp(0px, 4.4074vw, 90px)',
             }}
           >
-            <span className="text-[#fbeee0]">
-              Where seven branches play with purpose.
-            </span>
+            <span className="text-[#fbeee0]">Where our campus plays with purpose.</span>
             <span className="text-[#fbeee0]/45">
               {' '}
               A legacy that lives on long after the final whistle.
@@ -143,267 +197,243 @@ export default function WhyFrolic() {
           </p>
         </div>
 
-        {/* Mobile 2x2 / Stacked Fallback (< 768px) */}
-        <div className="mt-10 grid grid-cols-1 gap-5 px-5 pb-12 sm:grid-cols-2 md:hidden">
-          {aboutData.chapters.map((chapter, idx) => (
-            <div
-              key={chapter.index}
-              role="region"
-              aria-label={`Chapter: ${chapter.title}`}
-              className="relative flex aspect-[380/440] flex-col justify-between overflow-hidden rounded-[6px] bg-[#f5f1ea] p-6 text-[#261f1c] shadow-[0_14px_32px_rgba(0,0,0,0.45)] transition-transform duration-500 ease-field hover:-translate-y-1"
-            >
-              <div>
-                <p className="font-condensed text-2xl font-black uppercase leading-none text-[#261f1c]">
-                  {chapter.title}
-                </p>
-                <div
-                  aria-hidden="true"
-                  className="mt-3 h-1 w-10 rounded-[2px] bg-[#db1f17]"
-                />
-                <p className="mt-4 font-helvetica text-sm leading-[1.5] text-[rgba(38,31,28,0.78)]">
-                  {chapter.body}
-                </p>
-              </div>
-              <p className="font-helvetica text-xs font-medium tracking-[0.08em] text-[#261f1c]">
-                {chapter.footer}
-              </p>
-              <span className="sr-only">Card {idx + 1}</span>
-            </div>
-          ))}
-        </div>
-
-        {/* Desktop Tilted Paper Cards (>= 768px) */}
-        <div
-          className="relative hidden md:block"
-          style={{
-            marginTop: 'clamp(56px, 15.7689vw, 322px)',
-            height: 'clamp(0px, 9.0108vw, 184px)',
-          }}
-        >
-          {aboutData.chapters.map((chapter, idx) => {
-            const layout = DESKTOP_CARD_LAYOUT[idx];
-            const isHovered = hoveredIndex === idx;
-
-            return (
-              <div
-                key={chapter.index}
-                className="absolute"
-                style={{
-                  left: layout.left,
-                  top: layout.top,
-                  width: '21.6308%',
-                  transform: 'translate(-50%, -50%)',
-                  zIndex: isHovered ? 20 : 1,
-                }}
-                onMouseEnter={() => setHoveredIndex(idx)}
-                onMouseLeave={() => setHoveredIndex(null)}
-              >
-                <div
-                  role="region"
-                  aria-label={`Chapter: ${chapter.title}`}
-                  tabIndex={0}
-                  onFocus={() => setHoveredIndex(idx)}
-                  onBlur={() => setHoveredIndex(null)}
-                  className="relative aspect-[380/480] cursor-pointer overflow-hidden bg-[#f5f1ea] will-change-transform transform-gpu [backface-visibility:hidden] transition-[transform,box-shadow] duration-500 ease-field focus:outline-none focus:ring-2 focus:ring-[#db1f17] motion-reduce:transition-none"
-                  style={{
-                    borderRadius: 'clamp(0px, 0.3413vw, 6.97px)',
-                    transform: isHovered
-                      ? 'translateY(-16px) rotate(0deg) scale(1.03)'
-                      : `translateY(0px) rotate(${layout.rotate}) scale(1)`,
-                    boxShadow:
-                      'rgba(0, 0, 0, 0.45) 0px clamp(0px, 1.0245vw, 20.92px) clamp(0px, 2.2772vw, 46.5px) 0px',
-                  }}
-                >
-                  <p
-                    className="absolute whitespace-nowrap font-condensed font-black uppercase leading-none text-[#261f1c]"
-                    style={{
-                      left: '8.94725%',
-                      top: '7.91577%',
-                      fontSize: 'clamp(0px, 2.8462vw, 58.12px)',
-                      letterSpacing: '-0.01em',
-                    }}
-                  >
-                    {chapter.title}
-                  </p>
-                  <div
-                    aria-hidden="true"
-                    className="absolute bg-[#db1f17]"
-                    style={{
-                      left: '8.94725%',
-                      top: '23.3315%',
-                      width: '12.633%',
-                      height: '1.04122%',
-                      borderRadius: 'clamp(0px, 0.1709vw, 3.49px)',
-                    }}
-                  />
-                  <p
-                    className="absolute font-helvetica leading-[1.5] text-[rgba(38,31,28,0.78)]"
-                    style={{
-                      left: '8.94725%',
-                      right: '8.94725%',
-                      top: '29.5806%',
-                      fontSize: 'clamp(0px, 1.4231vw, 29.06px)',
-                    }}
-                  >
-                    {chapter.body}
-                  </p>
-                  <p
-                    className="absolute whitespace-nowrap font-helvetica font-medium text-[#261f1c]"
-                    style={{
-                      left: '8.94725%',
-                      top: '89.5753%',
-                      fontSize: 'clamp(0px, 1.0245vw, 20.92px)',
-                      letterSpacing: '0.08em',
-                    }}
-                  >
-                    {chapter.footer}
-                  </p>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Countdown Arena Card */}
-        <div
-          className="relative z-10 mx-auto will-change-transform"
-          style={{ width: '96.0823%' }}
-        >
-          <img
-            alt=""
-            aria-hidden="true"
-            decoding="async"
-            className="pointer-events-none absolute inset-x-0 w-full"
-            src="/assets/images/countdown-lip.png"
-            style={{
-              top: 'calc(-1 * clamp(0px, 2.7914vw, 57px))',
-              height: 'clamp(0px, 3.8198vw, 78px)',
-            }}
-          />
-
+        {/* Trigger Wrapper for Cards + Countdown Pocket */}
+        <div ref={triggerRef}>
+          {/* 4 Tilted Pocket Cards — Stay Behind Countdown (z-10) & Slide Cleanly Above Lip */}
           <div
-            id="countdown"
-            className="relative overflow-hidden rounded-[clamp(12px,1.665vw,34px)] bg-[#0e0b0a] text-[#ffecd8]"
+            className="relative"
             style={{
-              boxShadow:
-                'rgba(86, 84, 84, 0.5) 0px 0px 0px clamp(3px, 0.4897vw, 10px) inset',
+              marginTop: 'clamp(56px, 15.7689vw, 322px)',
+              height: 'clamp(44px, 9.0108vw, 184px)',
             }}
           >
-            {/* Atmospheric Dark Arena Field Glow */}
-            <div
+            {CHAPTER_CARDS.map((card, index) => {
+              const isHovered = activeIndex === index
+              return (
+                <div
+                  key={card.id}
+                  className="absolute"
+                  style={{
+                    left: card.left,
+                    top: card.top,
+                    width: 'max(145px, 21.6308%)',
+                    transform: 'translate(-50%, -50%)',
+                    zIndex: isHovered ? 5 : 1,
+                  }}
+                  onMouseEnter={() => setActiveIndex(index)}
+                  onMouseLeave={() => setActiveIndex(null)}
+                  onFocus={() => setActiveIndex(index)}
+                  onBlur={() => setActiveIndex(null)}
+                  onClick={() => setActiveIndex(isHovered ? null : index)}
+                >
+                  <div
+                    className={waveActive && !isHovered ? 'animate-card-wave' : ''}
+                    style={{ animationDelay: card.waveDelay }}
+                  >
+                    <div
+                      role="region"
+                      aria-label={`Chapter: ${card.title}`}
+                      tabIndex={0}
+                      className="relative aspect-[380/480] cursor-pointer overflow-hidden bg-[#f5f1ea] will-change-transform transform-gpu [backface-visibility:hidden] focus:outline-none focus:ring-2 focus:ring-[#db1f17]"
+                      style={{
+                        borderRadius: 'clamp(4px, 0.3413vw, 6.97px)',
+                        transform: isHovered
+                          ? `translateY(${card.hoverLift}) rotate(${card.hoverRotate}deg) scale(1.02)`
+                          : `translateY(0px) rotate(${card.restRotate}deg) scale(1)`,
+                        transition:
+                          'transform 500ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 500ms cubic-bezier(0.22, 1, 0.36, 1)',
+                        boxShadow: isHovered
+                          ? 'rgba(0, 0, 0, 0.65) 0px clamp(12px, 1.4vw, 28px) clamp(24px, 2.8vw, 56px) 0px'
+                          : 'rgba(0, 0, 0, 0.45) 0px clamp(0px, 1.0245vw, 20.92px) clamp(0px, 2.2772vw, 46.5px) 0px',
+                      }}
+                    >
+                      <p
+                        className="absolute whitespace-nowrap font-condensed font-black uppercase leading-none text-[#261f1c]"
+                        style={{
+                          left: '8.94725%',
+                          top: '7.91577%',
+                          fontSize: 'clamp(16px, 2.8462vw, 58.12px)',
+                          letterSpacing: '-0.01em',
+                        }}
+                      >
+                        {card.title}
+                      </p>
+
+                      <div
+                        aria-hidden="true"
+                        className="absolute bg-[#db1f17]"
+                        style={{
+                          left: '8.94725%',
+                          top: '23.3315%',
+                          width: '12.633%',
+                          height: '1.04122%',
+                          borderRadius: 'clamp(1px, 0.1709vw, 3.49px)',
+                        }}
+                      />
+
+                      <p
+                        className="absolute font-helvetica leading-[1.5] text-[rgba(38,31,28,0.78)] transition-opacity duration-500"
+                        style={{
+                          left: '8.94725%',
+                          right: '8.94725%',
+                          top: '29.5806%',
+                          fontSize: 'clamp(9.5px, 1.4231vw, 29.06px)',
+                          opacity: isHovered ? 1 : 0,
+                        }}
+                      >
+                        {card.body}
+                      </p>
+
+                      <p
+                        className="absolute whitespace-nowrap font-helvetica font-medium text-[#261f1c]"
+                        style={{
+                          left: '8.94725%',
+                          top: '89.5753%',
+                          fontSize: 'clamp(8px, 1.0245vw, 20.92px)',
+                          letterSpacing: '0.08em',
+                        }}
+                      >
+                        FROLIC ’26 — {card.id}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              )
+            })}
+          </div>
+
+          {/* Countdown Box Acting as the Pocket Front (z-10) */}
+          <div className="relative z-10 mx-auto will-change-transform" style={{ width: '96.0823%' }}>
+            <img
+              alt=""
               aria-hidden="true"
-              className="pointer-events-none absolute inset-0 blur-[11px]"
+              decoding="async"
+              className="pointer-events-none absolute inset-x-0 w-full"
+              src="/assets/images/countdown-lip.png"
               style={{
-                background:
-                  'radial-gradient(ellipse 75% 65% at 50% 48%, rgba(224, 52, 31, 0.25) 0%, rgba(120, 22, 16, 0.14) 45%, rgba(14, 11, 10, 0.96) 88%)',
+                top: 'calc(-1 * clamp(0px, 2.7914vw, 57px))',
+                height: 'clamp(0px, 3.8198vw, 78px)',
               }}
             />
             <div
-              aria-hidden="true"
-              className="absolute -inset-1 bg-[rgba(10,5,5,0.45)]"
-            />
-
-            <div
-              className="relative flex flex-col items-center"
+              id="countdown"
+              className="relative overflow-hidden rounded-[clamp(12px,1.665vw,34px)] bg-[#0e0b0a] text-[#ffecd8]"
               style={{
-                padding:
-                  'clamp(26px, 3.428vw, 70px) clamp(14px, 4.2116vw, 86px) clamp(30px, 4.6523vw, 95px) clamp(14px, 3.2321vw, 66px)',
+                boxShadow: 'rgba(86, 84, 84, 0.5) 0px 0px 0px clamp(3px, 0.4897vw, 10px) inset',
               }}
             >
-              <p
-                className="whitespace-nowrap font-helvetica font-medium uppercase leading-none text-[#ffecd8]/75"
+              <img
+                alt=""
+                aria-hidden="true"
+                decoding="async"
+                className="absolute max-w-none object-cover blur-[11px]"
+                src="/assets/images/countdown-arena.jpg"
                 style={{
-                  fontSize: 'clamp(10px, 1.2733vw, 26px)',
-                  letterSpacing: '0.18em',
+                  left: '-2.54842%',
+                  top: '-23.7781%',
+                  width: '104.077%',
+                  height: '144.122%',
                 }}
-              >
-                The arena opens in
-              </p>
-
-              <div
-                className="flex w-full items-start justify-between"
-                style={{ marginTop: 'clamp(22px, 3.379vw, 69px)' }}
-              >
-                {countdownUnits.map((unit, idx) => (
-                  <div key={unit.label} className="contents">
-                    <div className="flex shrink-0 flex-col items-center">
-                      <div
-                        className="relative overflow-hidden text-center"
-                        style={{
-                          width: 'clamp(64px, 18.8541vw, 385px)',
-                          height: 'clamp(52px, 12.7326vw, 260px)',
-                        }}
-                      >
-                        <div className="absolute inset-0 overflow-hidden">
-                          <span
-                            className="absolute inset-0 block font-condensed font-black text-[#ffecd8]"
-                            style={{
-                              fontSize: 'clamp(42px, 11.2635vw, 230px)',
-                              lineHeight: 'clamp(52px, 12.7326vw, 260px)',
-                              letterSpacing: '-0.04em',
-                            }}
-                          >
-                            {unit.value}
-                          </span>
-                        </div>
-                      </div>
-                      <span
-                        className={`whitespace-nowrap font-helvetica font-medium uppercase leading-none ${
-                          unit.isSeconds
-                            ? 'text-[#f62b2b]'
-                            : 'text-[#ffecd8]/70'
-                        }`}
-                        style={{
-                          marginTop: 'clamp(6px, 0.8815vw, 18px)',
-                          fontSize: 'clamp(9px, 1.0774vw, 22px)',
-                          letterSpacing: '0.18em',
-                        }}
-                      >
-                        {unit.label}
-                      </span>
-                    </div>
-
-                    {idx < countdownUnits.length - 1 && (
-                      <span
-                        aria-hidden="true"
-                        className="shrink-0 font-condensed font-black text-[#ffecd8]/45"
-                        style={{
-                          marginTop: 'clamp(5px, 1.1019vw, 22.5px)',
-                          fontSize: 'clamp(28px, 7.3457vw, 150px)',
-                          lineHeight: 1.2,
-                        }}
-                      >
-                        :
-                      </span>
-                    )}
-                  </div>
-                ))}
-              </div>
-
-              <div
-                className="h-px w-full origin-left bg-[#ffecd8]/25"
-                style={{ marginTop: 'clamp(16px, 1.9589vw, 40px)' }}
               />
+              <div aria-hidden="true" className="absolute -inset-1 bg-[rgba(10,5,5,0.45)]" />
 
-              <p
-                className="whitespace-nowrap font-helvetica uppercase leading-none text-[#ffecd8]/60"
+              <div
+                className="relative flex flex-col items-center"
                 style={{
-                  marginTop: 'clamp(26px, 6.5622vw, 134px)',
-                  fontSize: 'clamp(9px, 1.0774vw, 22px)',
-                  letterSpacing: '0.1em',
+                  padding:
+                    'clamp(26px, 3.428vw, 70px) clamp(14px, 4.2116vw, 86px) clamp(30px, 4.6523vw, 95px) clamp(14px, 3.2321vw, 66px)',
                 }}
               >
-                3 DAYS · 7 BRANCHES · BOYS &amp; GIRLS
-              </p>
+                <p
+                  className="whitespace-nowrap font-helvetica font-medium uppercase leading-none text-[#ffecd8]/75"
+                  style={{
+                    fontSize: 'clamp(10px, 1.2733vw, 26px)',
+                    letterSpacing: '0.18em',
+                  }}
+                >
+                  The arena opens in
+                </p>
+
+                <div
+                  className="flex w-full items-start justify-between"
+                  style={{ marginTop: 'clamp(22px, 3.379vw, 69px)' }}
+                >
+                  {units.map((unit, i) => (
+                    <div key={unit.label} className="contents">
+                      <div className="flex shrink-0 flex-col items-center">
+                        <div
+                          className="relative overflow-hidden text-center"
+                          style={{
+                            width: 'clamp(76px, 18.8541vw, 385px)',
+                            height: 'clamp(52px, 12.7326vw, 260px)',
+                          }}
+                        >
+                          <div className="absolute inset-0 overflow-hidden">
+                            <span
+                              className="absolute inset-0 block font-condensed font-black text-[#ffecd8]"
+                              style={{
+                                fontSize: 'clamp(46px, 11.2635vw, 230px)',
+                                lineHeight: 'clamp(52px, 12.7326vw, 260px)',
+                                letterSpacing: '-0.04em',
+                              }}
+                            >
+                              {unit.value}
+                            </span>
+                          </div>
+                        </div>
+                        <span
+                          className={`whitespace-nowrap font-helvetica font-medium uppercase leading-none ${
+                            unit.isAccent ? 'text-[#f62b2b]' : 'text-[#ffecd8]/70'
+                          }`}
+                          style={{
+                            marginTop: 'clamp(6px, 0.8815vw, 18px)',
+                            fontSize: 'clamp(9px, 1.0774vw, 22px)',
+                            letterSpacing: '0.18em',
+                          }}
+                        >
+                          {unit.label}
+                        </span>
+                      </div>
+
+                      {i < units.length - 1 && (
+                        <span
+                          aria-hidden="true"
+                          className="shrink-0 font-condensed font-black text-[#ffecd8]/45"
+                          style={{
+                            marginTop: 'clamp(5px, 1.1019vw, 22.5px)',
+                            fontSize: 'clamp(30px, 7.3457vw, 150px)',
+                            lineHeight: 1.2,
+                          }}
+                        >
+                          :
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <div
+                  className="h-px w-full origin-left bg-[#ffecd8]/25"
+                  style={{ marginTop: 'clamp(16px, 1.9589vw, 40px)' }}
+                />
+
+                <p
+                  className="whitespace-nowrap font-helvetica uppercase leading-none text-[#ffecd8]/60"
+                  style={{
+                    marginTop: 'clamp(26px, 6.5622vw, 134px)',
+                    fontSize: 'clamp(9px, 1.0774vw, 22px)',
+                    letterSpacing: '0.1em',
+                  }}
+                >
+                  3 DAYS · 7 BRANCHES · ANNUAL SPORTS FEST
+                </p>
+              </div>
             </div>
           </div>
         </div>
 
-        <div
-          aria-hidden="true"
-          style={{ height: 'clamp(4px, 0.4407vw, 9px)' }}
-        />
+        <div aria-hidden="true" style={{ height: 'clamp(4px, 0.4407vw, 9px)' }} />
       </div>
     </section>
-  );
+  )
 }

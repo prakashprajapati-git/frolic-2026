@@ -1,25 +1,36 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "DT Getai Grotesk Display";
+  src: url("/assets/fonts/DT-Getai-Grotesk-Display-900.woff2") format("woff2");
+  font-weight: 900;
+  font-style: normal;
+  font-display: swap;
+}
+
 @theme {
-  --font-display: "Anton", sans-serif;
-  --font-condensed: "Fira Sans Condensed", sans-serif;
+  --font-display: "DT Getai Grotesk Display", "Anton", "Oswald", sans-serif;
+  --font-condensed: "Fira Sans Condensed", "Archivo", sans-serif;
   --font-sans: "Poppins", sans-serif;
 
-  --color-arena-bg: #08080A;
-  --color-arena-surface: #121318;
-  --color-arena-card: #181A22;
-  --color-arena-border: #262936;
-  --color-arena-accent: #CCFF00;
-  --color-arena-accent-hover: #B8E600;
-  --color-arena-live: #FF3B30;
-  --color-arena-muted: #9CA3AF;
+  --color-arena-bg: #0C0908;
+  --color-arena-deep: #050303;
+  --color-arena-surface: #171210;
+  --color-arena-card: #1E1815;
+  --color-arena-paper: #F5F1EA;
+  --color-arena-cream: #FBEEE0;
+  --color-arena-peach: #FFECD8;
+  --color-arena-muted: #CBBBA9;
+  --color-arena-border: #332924;
+  --color-arena-red: #DB1F17;
+  --color-arena-red-hover: #B91811;
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
     background-color: var(--color-arena-bg);
-    color: #F4F4F6;
+    color: var(--color-arena-cream);
     scroll-behavior: smooth;
   }
 }
@@ -41,4 +52,30 @@
 
 .animate-marquee:hover {
   animation-play-state: paused;
+}
+
+@keyframes card-wave-jiggle {
+  0% {
+    transform: rotate(0deg) translateY(0px);
+  }
+  20% {
+    transform: rotate(-4.5deg) translateY(-6px);
+  }
+  45% {
+    transform: rotate(4deg) translateY(-3px);
+  }
+  70% {
+    transform: rotate(-2deg) translateY(-1px);
+  }
+  88% {
+    transform: rotate(1deg) translateY(0px);
+  }
+  100% {
+    transform: rotate(0deg) translateY(0px);
+  }
+}
+
+.animate-card-wave {
+  transform-origin: center bottom;
+  animation: card-wave-jiggle 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
