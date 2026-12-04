@@ -1,4 +1,5 @@
 export const aboutData = {
+  countdownTarget: '2026-12-18T09:00:00+05:30',
   eyebrow: '/ABOUT FROLIC',
   headline: '7 Branches. 3 Days. One Arena.',
   summary:
