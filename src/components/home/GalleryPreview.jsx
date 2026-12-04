@@ -1,77 +1,214 @@
-import { useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowRight } from 'lucide-react';
-import { galleryItems } from '../../data/gallery';
+import { useEffect, useRef } from 'react'
 
-const CARD_PLACEMENTS = [
-  { left: '48.3%', top: '47.9%', width: 'clamp(108px, 11.2vw, 230px)', radius: 'clamp(14px, 1.5vw, 30px)', opacity: 0.7, zIndex: 0 },
-  { left: '29.5%', top: '54.1%', width: 'clamp(96px, 9.5vw, 195px)', radius: 'clamp(12px, 1.3vw, 26px)', opacity: 0.7, zIndex: 1 },
-  { left: '41.4%', top: '55.8%', width: 'clamp(96px, 9.5vw, 195px)', radius: 'clamp(12px, 1.3vw, 26px)', opacity: 0.7, zIndex: 2 },
-  { left: '34.7%', top: '62.5%', width: 'clamp(96px, 9.5vw, 195px)', radius: 'clamp(12px, 1.3vw, 26px)', opacity: 0.5, zIndex: 3 },
-  { left: '55.5%', top: '63.6%', width: 'clamp(96px, 9.5vw, 195px)', radius: 'clamp(12px, 1.3vw, 26px)', opacity: 0.3, zIndex: 4 },
-  { left: '27.7%', top: '25.3%', width: 'clamp(165px, 22.5vw, 460px)', radius: 'clamp(18px, 2.2vw, 44px)', opacity: 0.9, zIndex: 5 },
-  { left: '7.3%', top: '13.4%', width: 'clamp(205px, 29.5vw, 602px)', radius: 'clamp(20px, 2.4vw, 48px)', opacity: 1, zIndex: 6 },
-];
+// Replace these URLs with your college photos in /images/gallery/img1.jpg ... img8.jpg anytime
+const GALLERY_CARDS = [
+  {
+    id: 'volleyball',
+    src: 'https://images.unsplash.com/photo-1612872087720-bb876e2e67d1?auto=format&fit=crop&w=1000&q=80',
+    alt: 'Volleyball blockers rising at the net during FROLIC',
+    startX: 0.48,
+    startY: 0.78,
+    endX: 0.16,
+    endY: 0.45,
+    startScale: 0.28,
+    endScale: 1.06,
+  },
+  {
+    id: 'basketball-indoor',
+    src: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1000&q=80',
+    alt: 'Basketball player driving toward the rim during FROLIC',
+    startX: 0.27,
+    startY: 0.85,
+    endX: -0.04,
+    endY: 0.74,
+    startScale: 0.27,
+    endScale: 0.96,
+  },
+  {
+    id: 'basketball-court',
+    src: 'https://images.unsplash.com/photo-1519861531473-9200262188bf?auto=format&fit=crop&w=1000&q=80',
+    alt: 'Outdoor basketball clash between branches at FROLIC',
+    startX: 0.77,
+    startY: 0.88,
+    endX: 0.79,
+    endY: 0.78,
+    startScale: 0.28,
+    endScale: 1.04,
+  },
+  {
+    id: 'cricket',
+    src: 'https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1000&q=80',
+    alt: 'Inter-branch cricket match action at FROLIC',
+    startX: 0.62,
+    startY: 0.79,
+    endX: 0.31,
+    endY: 0.47,
+    startScale: 0.28,
+    endScale: 1.08,
+  },
+  {
+    id: 'football',
+    src: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1000&q=80',
+    alt: 'Floodlit football match on the main ground at FROLIC',
+    startX: 0.71,
+    startY: 0.8,
+    endX: 0.45,
+    endY: 0.49,
+    startScale: 0.28,
+    endScale: 1.08,
+  },
+  {
+    id: 'badminton',
+    src: 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=1000&q=80',
+    alt: 'Badminton smash on the indoor court at FROLIC',
+    startX: 0.77,
+    startY: 0.8,
+    endX: 0.58,
+    endY: 0.47,
+    startScale: 0.28,
+    endScale: 1.02,
+  },
+  {
+    id: 'podium',
+    src: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=1000&q=80',
+    alt: 'Winning branch athletes celebrating together at FROLIC',
+    startX: 0.43,
+    startY: 0.84,
+    endX: 0.04,
+    endY: 0.66,
+    startScale: 0.27,
+    endScale: 0.98,
+  },
+  {
+    id: 'chess',
+    src: 'https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=1000&q=80',
+    alt: 'Focused chess match during FROLIC indoor events',
+    startX: 0.55,
+    startY: 0.82,
+    endX: 0.23,
+    endY: 0.58,
+    startScale: 0.28,
+    endScale: 1.06,
+  },
+]
 
-function GalleryCard({ item, placement }) {
-  const [imgFailed, setImgFailed] = useState(false);
+// Exact SPIRIT pacing: 1 new photo every 2.1s, each active for 5.4s (only 2-3 visible at once)
+const STAGGER_MS = 2100
+const ACTIVE_DURATION_MS = 5400
+const CYCLE_DURATION_MS = GALLERY_CARDS.length * STAGGER_MS
 
-  return (
-    <div
-      className="absolute aspect-[705/500] overflow-hidden bg-[#170f0d] will-change-transform"
-      style={{
-        left: placement.left,
-        top: placement.top,
-        width: placement.width,
-        borderRadius: placement.radius,
-        boxShadow: 'rgb(0, 0, 0) 4.97512px 4.97512px 0px 0px',
-        zIndex: placement.zIndex,
-        opacity: placement.opacity,
-      }}
-    >
-      {/* Editorial Fallback Visual */}
-      <div
-        className="absolute inset-0 flex flex-col justify-between p-4 sm:p-6"
-        style={{
-          background:
-            'radial-gradient(circle at 80% 20%, rgba(224, 52, 31, 0.35), rgba(23, 15, 13, 0.95) 68%, #0c0908 100%)',
-        }}
-      >
-        <div className="flex items-center justify-between gap-2">
-          <span className="border border-[#fbeee0]/25 bg-[#0c0908]/60 px-2 py-0.5 font-helvetica text-[9px] uppercase tracking-[0.14em] text-[#ffecd8] sm:text-[11px]">
-            {item.sport}
-          </span>
-          <span className="font-helvetica text-[9px] uppercase tracking-[0.14em] text-[#fbeee0]/60 sm:text-[11px]">
-            {item.day}
-          </span>
-        </div>
+function lerp(a, b, t) {
+  return a + (b - a) * t
+}
 
-        <div>
-          <p className="font-condensed text-sm font-black uppercase leading-tight text-[#ffecd8] sm:text-xl md:text-2xl">
-            {item.title}
-          </p>
-          <p className="mt-1 hidden font-helvetica text-xs text-[#fbeee0]/65 sm:block">
-            {item.caption}
-          </p>
-        </div>
-      </div>
-
-      {!imgFailed && (
-        <img
-          alt={item.title}
-          decoding="async"
-          loading="lazy"
-          src={item.image}
-          onError={() => setImgFailed(true)}
-          className="relative z-10 h-full w-full object-cover"
-        />
-      )}
-    </div>
-  );
+function getCardOpacity(u) {
+  // Subtle emerge from dark bottom -> full crisp foreground -> brisk fade-out at peak size
+  if (u < 0.18) return lerp(0, 0.55, u / 0.18)
+  if (u < 0.44) return lerp(0.55, 1, (u - 0.18) / 0.26)
+  if (u < 0.86) return 1
+  return Math.max(0, 1 - (u - 0.86) / 0.14)
 }
 
 export default function GalleryPreview() {
-  const displayItems = galleryItems.slice(0, CARD_PLACEMENTS.length);
+  const stageRef = useRef(null)
+  const cardRefs = useRef([])
+
+  useEffect(() => {
+    const stageEl = stageRef.current
+    if (!stageEl) return
+
+    const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    let rafId = null
+    let isInView = true
+    let startTime = null
+    let pausedAt = null
+
+    const applyFrame = (elapsedMs) => {
+      const rect = stageEl.getBoundingClientRect()
+      const stageW = rect.width || window.innerWidth
+      const stageH = rect.height || 760
+
+      // Foreground cards peak at ~40% of stage width with SPIRIT's 705x500 landscape ratio
+      const cardW = Math.min(720, Math.max(290, stageW * 0.39))
+      const cardH = cardW * (500 / 705)
+      const radius = Math.min(48, Math.max(22, cardW * 0.068))
+
+      GALLERY_CARDS.forEach((lane, idx) => {
+        const el = cardRefs.current[idx]
+        if (!el) return
+
+        const offsetMs = elapsedMs - idx * STAGGER_MS
+        const localMs = ((offsetMs % CYCLE_DURATION_MS) + CYCLE_DURATION_MS) % CYCLE_DURATION_MS
+
+        if (localMs > ACTIVE_DURATION_MS) {
+          el.style.opacity = '0'
+          el.style.visibility = 'hidden'
+          return
+        }
+
+        const u = localMs / ACTIVE_DURATION_MS
+        const depth = Math.pow(u, 1.38)
+        const scale = lerp(lane.startScale, lane.endScale, depth)
+        const cx = lerp(lane.startX, lane.endX, depth) * stageW
+        const cy = lerp(lane.startY, lane.endY, depth) * stageH
+        const tx = cx - (cardW * scale) / 2
+        const ty = cy - (cardH * scale) / 2
+
+        const opacity = getCardOpacity(u)
+        const zIndex = Math.round(u * 100)
+
+        el.style.visibility = 'visible'
+        el.style.width = `${cardW}px`
+        el.style.height = `${cardH}px`
+        el.style.borderRadius = `${radius}px`
+        el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0px) scale(${scale.toFixed(4)})`
+        el.style.opacity = opacity.toFixed(3)
+        el.style.zIndex = String(zIndex)
+      })
+    }
+
+    // Seed initial phase so 2-3 cards are already mid-flight on first paint
+    const INITIAL_OFFSET = 3200
+    applyFrame(INITIAL_OFFSET)
+
+    if (prefersReducedMotion) return
+
+    const tick = (now) => {
+      if (startTime === null) startTime = now - INITIAL_OFFSET
+      if (isInView) {
+        applyFrame(now - startTime)
+        rafId = requestAnimationFrame(tick)
+      }
+    }
+
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        isInView = entry.isIntersecting
+        if (isInView) {
+          if (pausedAt !== null && startTime !== null) {
+            startTime += performance.now() - pausedAt
+            pausedAt = null
+          }
+          if (!rafId) rafId = requestAnimationFrame(tick)
+        } else {
+          pausedAt = performance.now()
+          if (rafId) {
+            cancelAnimationFrame(rafId)
+            rafId = null
+          }
+        }
+      },
+      { threshold: 0.05 },
+    )
+
+    observer.observe(stageEl)
+    rafId = requestAnimationFrame(tick)
+
+    return () => {
+      observer.disconnect()
+      if (rafId) cancelAnimationFrame(rafId)
+    }
+  }, [])
 
   return (
     <section
@@ -80,24 +217,40 @@ export default function GalleryPreview() {
       className="relative overflow-hidden bg-[#0c0908] text-white"
     >
       <div
+        ref={stageRef}
         className="relative mx-auto w-full max-w-[2042px] overflow-hidden"
         style={{ height: 'clamp(560px, 53.428vw, 1091px)' }}
       >
-        {/* Cascading Tilted / Layered Cards */}
+        {/* Fast, 2-3 Card Staggered Depth Conveyor */}
         <div aria-hidden="true" className="pointer-events-none absolute inset-0 isolate">
-          {displayItems.map((item, idx) => (
-            <GalleryCard
-              key={item.id}
-              item={item}
-              placement={CARD_PLACEMENTS[idx]}
-            />
+          {GALLERY_CARDS.map((card, idx) => (
+            <div
+              key={card.id}
+              ref={(el) => {
+                cardRefs.current[idx] = el
+              }}
+              className="absolute left-0 top-0 origin-top-left overflow-hidden bg-[#16110f] will-change-transform"
+              style={{
+                boxShadow: 'rgb(0, 0, 0) 4.97512px 4.97512px 0px 0px',
+                opacity: 0,
+                visibility: 'hidden',
+              }}
+            >
+              <img
+                src={card.src}
+                alt={card.alt}
+                decoding="async"
+                loading="lazy"
+                className="h-full w-full object-cover"
+              />
+            </div>
           ))}
         </div>
 
-        {/* Top & Bottom Atmospheric Gradient Overlays */}
+        {/* Top & Bottom Obsidian Fade Gradients */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 z-[5]"
+          className="pointer-events-none absolute inset-x-0 top-0 z-[105]"
           style={{
             height: 'clamp(110px, 11.7532vw, 240px)',
             backgroundImage:
@@ -106,7 +259,7 @@ export default function GalleryPreview() {
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 z-[5]"
+          className="pointer-events-none absolute inset-x-0 bottom-0 z-[105]"
           style={{
             height: 'clamp(130px, 13.712vw, 280px)',
             backgroundImage:
@@ -116,22 +269,16 @@ export default function GalleryPreview() {
 
         {/* Top-Left Eyebrow */}
         <p
-          className="absolute z-10"
+          className="absolute z-[110]"
           style={{
             left: 'clamp(20px, 10.382vw, 212px)',
             top: 'clamp(32px, 5.5338vw, 113px)',
           }}
         >
-          <span
-            className="flex items-end"
-            style={{ gap: 'clamp(8px, 0.6856vw, 14px)' }}
-          >
+          <span className="flex items-end" style={{ gap: 'clamp(8px, 0.6856vw, 14px)' }}>
             <span
-              className="whitespace-nowrap font-helvetica font-normal leading-none text-white [text-box:trim-both_cap_alphabetic]"
-              style={{
-                fontSize: 'clamp(11px, 1.0774vw, 22px)',
-                letterSpacing: '-0.045em',
-              }}
+              className="whitespace-nowrap font-helvetica font-normal leading-none text-white"
+              style={{ fontSize: 'clamp(11px, 1.0774vw, 22px)', letterSpacing: '-0.045em' }}
             >
               /MEMORIES OF THE BATTLE
             </span>
@@ -145,10 +292,10 @@ export default function GalleryPreview() {
           </span>
         </p>
 
-        {/* Top-Right Display Heading */}
+        {/* Top-Right Monumental Heading */}
         <h2
           id="gallery-heading"
-          className="absolute z-10 whitespace-nowrap font-display font-black leading-none text-white [text-box:trim-both_cap_alphabetic]"
+          className="absolute z-[110] whitespace-nowrap font-display font-black leading-none text-white"
           style={{
             right: 'clamp(20px, 10.333vw, 211px)',
             top: 'clamp(56px, 4.7013vw, 96px)',
@@ -158,113 +305,79 @@ export default function GalleryPreview() {
           Gallery
         </h2>
 
-        {/* Bottom-Left Follow & View Full Gallery CTA */}
+        {/* Bottom-Left Social Follow Bar */}
         <div
-          className="absolute z-10 flex flex-wrap items-center"
+          className="absolute z-[110] flex items-end"
           style={{
             left: 'clamp(20px, 10.382vw, 212px)',
-            right: 'clamp(20px, 10.382vw, 212px)',
             bottom: 'clamp(28px, 4.2116vw, 86px)',
-            gap: 'clamp(14px, 1.8vw, 32px)',
+            gap: 'clamp(6px, 0.4897vw, 10px)',
           }}
         >
-          <div
-            className="flex items-end"
-            style={{ gap: 'clamp(6px, 0.4897vw, 10px)' }}
+          <span
+            className="whitespace-nowrap font-helvetica font-normal leading-none text-white"
+            style={{ fontSize: 'clamp(11px, 1.0774vw, 22px)', letterSpacing: '-0.045em' }}
           >
-            <span
-              className="whitespace-nowrap font-helvetica font-normal leading-none text-white [text-box:trim-both_cap_alphabetic]"
-              style={{
-                fontSize: 'clamp(11px, 1.0774vw, 22px)',
-                letterSpacing: '-0.045em',
-              }}
-            >
-              FOLLOW
-            </span>
-            <img
-              alt=""
-              aria-hidden="true"
-              className="block max-w-none shrink-0"
-              src="/assets/images/rule.svg"
-              style={{ width: 'clamp(28px, 2.7424vw, 56px)', height: '1px' }}
-            />
-            <ul
-              className="flex items-center"
-              style={{ gap: 'clamp(18px, 1.9589vw, 40px)' }}
-            >
-              <li className="flex">
-                <a
-                  href="https://www.instagram.com/"
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  aria-label="FROLIC on Instagram"
-                  className="relative block transition-opacity duration-300 hover:opacity-60"
-                  style={{
-                    width: 'clamp(14px, 1.1753vw, 24px)',
-                    height: 'clamp(14px, 1.1753vw, 24px)',
-                  }}
-                >
-                  <img
-                    alt=""
-                    className="absolute left-0 top-0 block h-full w-full max-w-none"
-                    src="/assets/images/instagram.svg"
-                  />
-                </a>
-              </li>
-              <li className="flex">
-                <a
-                  href="https://www.youtube.com/"
-                  target="_blank"
-                  rel="noreferrer noopener"
-                  aria-label="FROLIC on YouTube"
-                  className="relative block transition-opacity duration-300 hover:opacity-60"
-                  style={{
-                    width: 'clamp(14px, 1.1753vw, 24px)',
-                    height: 'clamp(14px, 1.1753vw, 24px)',
-                  }}
-                >
-                  <img
-                    alt=""
-                    className="absolute left-0 top-0 block h-full w-full max-w-none"
-                    src="/assets/images/youtube.svg"
-                  />
-                </a>
-              </li>
-            </ul>
-          </div>
-
-          <Link
-            to="/gallery"
-            className="ml-auto inline-flex items-center gap-2 border border-[#fbeee0]/30 bg-[#0c0908]/80 px-4 py-2.5 font-helvetica text-xs font-medium uppercase tracking-wider text-[#ffecd8] backdrop-blur-sm transition-colors hover:border-[#e0341f] hover:text-[#e0341f]"
-          >
-            <span>View Full Gallery</span>
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
+            FOLLOW
+          </span>
+          <img
+            alt=""
+            aria-hidden="true"
+            className="block max-w-none shrink-0"
+            src="/assets/images/rule.svg"
+            style={{ width: 'clamp(28px, 2.7424vw, 56px)', height: '1px' }}
+          />
+          <ul className="flex items-center" style={{ gap: 'clamp(18px, 1.9589vw, 40px)' }}>
+            <li className="flex">
+              <a
+                href="#contact"
+                aria-label="Instagram"
+                className="relative block transition-opacity duration-300 hover:opacity-60"
+                style={{
+                  width: 'clamp(14px, 1.1753vw, 24px)',
+                  height: 'clamp(14px, 1.1753vw, 24px)',
+                }}
+              >
+                <img
+                  alt=""
+                  className="absolute left-0 top-0 block h-full w-full max-w-none"
+                  src="/assets/images/instagram.svg"
+                />
+              </a>
+            </li>
+            <li className="flex">
+              <a
+                href="#contact"
+                aria-label="YouTube"
+                className="relative block transition-opacity duration-300 hover:opacity-60"
+                style={{
+                  width: 'clamp(14px, 1.1753vw, 24px)',
+                  height: 'clamp(14px, 1.1753vw, 24px)',
+                }}
+              >
+                <img
+                  alt=""
+                  className="absolute left-0 top-0 block h-full w-full max-w-none"
+                  src="/assets/images/youtube.svg"
+                />
+              </a>
+            </li>
+          </ul>
         </div>
 
-        {/* Right Margin Vertical Rule & Asterisk */}
+        {/* Right-Edge Vertical Rule + Asterisk */}
         <div
           aria-hidden="true"
-          className="absolute z-10 hidden flex-col items-center md:flex"
+          className="absolute z-[110] hidden flex-col items-center md:flex"
           style={{
             right: 'clamp(20px, 1.7591vw, 35.92px)',
             top: 'clamp(90px, 11.8511vw, 242px)',
           }}
         >
           <div
-            className="flex w-0 items-center justify-center"
+            className="w-px bg-white/80"
             style={{ height: 'clamp(240px, 30.4114vw, 621px)' }}
-          >
-            <img
-              alt=""
-              className="block flex-none rotate-90 max-w-none"
-              src="/assets/images/rule-long.svg"
-              style={{
-                width: 'clamp(240px, 30.4114vw, 621px)',
-                height: '1px',
-              }}
-            />
-          </div>
+          />
           <div
             className="relative"
             style={{
@@ -282,5 +395,5 @@ export default function GalleryPreview() {
         </div>
       </div>
     </section>
-  );
+  )
 }
