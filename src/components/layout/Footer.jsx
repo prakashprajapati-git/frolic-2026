@@ -298,27 +298,90 @@ export default function Footer() {
             </div>
           )}
 
-          {/* Layer 3 (Bottom): Clean Copyright & Admin Bar */}
+  {/* Layer 3 (Bottom): Copyright & Admin Left, Agency-Style Developer Credit Right */}
           <div
-            className="relative z-30 flex flex-col gap-2 font-helvetica leading-[1.2] text-arena-cream/65 sm:flex-row sm:items-baseline sm:justify-between"
+            className="relative z-30 flex flex-col gap-5 font-helvetica leading-[1.2] text-[#fbeee0]/65 sm:flex-row sm:items-end sm:justify-between"
             style={{
-              fontSize: 'clamp(11px, 0.7522vw, 15.36px)',
               paddingInline: 'clamp(14px, 1.763vw, 36px)',
-              paddingTop: 'clamp(14px, 1.5vw, 30px)',
-              paddingBottom: 'clamp(12px, 1.05vw, 22px)',
+              paddingTop: 'clamp(28px, 2.6vw, 52px)',
+              paddingBottom: 'clamp(16px, 1.4vw, 28px)',
+              background:
+                'linear-gradient(to top, rgba(12, 9, 8, 0.96) 0%, rgba(12, 9, 8, 0.68) 58%, rgba(12, 9, 8, 0) 100%)',
+              textShadow: '0 1px 8px rgba(0, 0, 0, 0.95)',
             }}
           >
-            <p>© 2026 FROLIC — RVSCET JAMSHEDPUR. All rights reserved</p>
-            <ul className="flex" style={{ gap: 'clamp(16px, 1.4691vw, 30px)' }}>
-              <li>
-                <Link
-                  to="/admin/login"
-                  className="font-bold text-arena-cream underline-offset-4 transition-colors hover:underline focus:outline-none focus-visible:underline"
+            {/* Left Stack: Copyright + Clean Admin Portal Link */}
+            <div className="flex flex-col items-start gap-2">
+              <p
+                className="text-[#fbeee0]/60"
+                style={{ fontSize: 'clamp(11px, 0.74vw, 14px)' }}
+              >
+                © 2026 FROLIC — RVSCET JAMSHEDPUR. All rights reserved
+              </p>
+
+              <Link
+                to="/admin/login"
+                className="group inline-flex items-center gap-2 font-helvetica font-medium uppercase text-[#fbeee0]/85 transition-colors duration-300 hover:text-[#e0341f] focus:outline-none focus-visible:underline"
+                style={{
+                  fontSize: 'clamp(10px, 0.68vw, 12px)',
+                  letterSpacing: '0.14em',
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="h-1.5 w-1.5 rounded-full bg-[#e0341f]"
+                  style={{ boxShadow: '0 0 8px rgba(224, 52, 31, 0.9)' }}
+                />
+                <span>Admin Portal</span>
+                <span
+                  aria-hidden="true"
+                  className="text-[#e0341f] transition-transform duration-300 group-hover:translate-x-1"
                 >
-                  Admin Portal
-                </Link>
-              </li>
-            </ul>
+                  →
+                </span>
+              </Link>
+            </div>
+
+            {/* Right Stack: Refined Studio-Style Signature */}
+            <div className="flex flex-col items-start gap-1.5 sm:items-end sm:text-right">
+              <span
+                className="font-helvetica font-normal uppercase text-[#fbeee0]/50"
+                style={{
+                  fontSize: 'clamp(9.5px, 0.6vw, 11px)',
+                  letterSpacing: '0.16em',
+                }}
+              >
+                Designed &amp; Developed by
+              </span>
+
+              <a
+                href="https://www.linkedin.com/in/prakash-kumar-prajapati-026101306/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="Prakash Kumar Prajapati on LinkedIn"
+                className="group relative inline-flex items-center gap-2 pb-1 font-helvetica font-semibold text-[#fbeee0] transition-colors duration-300 hover:text-white focus:outline-none focus-visible:text-white"
+                style={{
+                  fontSize: 'clamp(13px, 0.92vw, 16.5px)',
+                  letterSpacing: '0.02em',
+                }}
+              >
+                <span>Prakash Kumar Prajapati</span>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  className="shrink-0 text-[#fbeee0]/55 transition-all duration-300 group-hover:-translate-y-0.5 group-hover:text-[#e0341f]"
+                  style={{ width: '14px', height: '14px' }}
+                >
+                  <path d="M19 3a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h14m-.5 15.5v-5.3a3.26 3.26 0 0 0-3.26-3.26c-.85 0-1.84.52-2.28 1.3v-1.11h-2.79v8.37h2.79v-4.93c0-.77.62-1.4 1.39-1.4a1.4 1.4 0 0 1 1.4 1.4v4.93h2.75M6.88 8.56a1.68 1.68 0 0 0 1.68-1.68c0-.93-.75-1.69-1.68-1.69a1.69 1.69 0 0 0-1.69 1.69c0 .93.76 1.68 1.69 1.68m1.39 9.94v-8.37H5.5v8.37h2.77z" />
+                </svg>
+                <span
+                  aria-hidden="true"
+                  className="absolute bottom-0 right-0 h-px w-full origin-right scale-x-0 bg-[#e0341f] transition-transform duration-300 group-hover:scale-x-100"
+                />
+              </a>
+            </div>
           </div>
         </div>
       </div>
