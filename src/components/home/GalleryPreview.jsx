@@ -548,8 +548,10 @@ export default function GalleryPreview() {
           <ul className="flex items-center" style={{ gap: 'clamp(18px, 1.9589vw, 40px)' }}>
             <li className="flex">
               <a
-                href="#contact"
-                aria-label="Instagram"
+                href="https://www.instagram.com/rvscetjsr/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="RVSCET Jamshedpur on Instagram"
                 className="relative block transition-opacity duration-300 hover:opacity-60"
                 style={{
                   width: 'clamp(14px, 1.1753vw, 24px)',
@@ -565,8 +567,10 @@ export default function GalleryPreview() {
             </li>
             <li className="flex">
               <a
-                href="#contact"
-                aria-label="YouTube"
+                href="https://www.youtube.com/@rvscetjsr"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="RVSCET Jamshedpur on YouTube"
                 className="relative block transition-opacity duration-300 hover:opacity-60"
                 style={{
                   width: 'clamp(14px, 1.1753vw, 24px)',
