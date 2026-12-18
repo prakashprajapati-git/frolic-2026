@@ -103,13 +103,13 @@ const MOTION_LANES = [
 const STAGGER_MS = 2100
 const ACTIVE_DURATION_MS = 5400
 const CYCLE_DURATION_MS = MOTION_LANES.length * STAGGER_MS
+const INITIAL_OFFSET = 3200
 
 function lerp(a, b, t) {
   return a + (b - a) * t
 }
 
 function getCardOpacity(u) {
-  // Soft emerge from dark depth -> crisp full foreground -> brisk fade-out while still flying forward
   if (u < 0.18) return lerp(0, 0.55, u / 0.18)
   if (u < 0.44) return lerp(0.55, 1, (u - 0.18) / 0.26)
   if (u < 0.85) return 1
@@ -120,11 +120,8 @@ export default function GalleryPreview() {
   const stageRef = useRef(null)
   const cardRefs = useRef([])
   const imgRefs = useRef([])
-  const lastPhotoIdxRef = useRef(
-    MOTION_LANES.map((_, idx) =>
-      GALLERY_PHOTOS.length > 0 ? idx % GALLERY_PHOTOS.length : -1,
-    ),
-  )
+  const appliedSrcRef = useRef(MOTION_LANES.map(() => ''))
+  const desiredPhotoIdxRef = useRef(MOTION_LANES.map(() => -1))
   const visibleStateRef = useRef(MOTION_LANES.map(() => false))
   const zIndexStateRef = useRef(MOTION_LANES.map(() => -1))
 
@@ -138,11 +135,15 @@ export default function GalleryPreview() {
 
     let disposed = false
     let rafId = null
-    let isInView = true
+    let isInView = false
+    let hasPreloadedInitial = false
     let startTime = null
     let pausedAt = null
 
-    // Cached layout metrics — updated ONLY on resize, never inside requestAnimationFrame
+    const readyPhotos = new Set()
+    const loadingPromises = new Map()
+    const retryTimers = new Set()
+
     const metrics = {
       stageW: stageEl.clientWidth || window.innerWidth,
       stageH: stageEl.clientHeight || 760,
@@ -165,30 +166,123 @@ export default function GalleryPreview() {
       })
     }
 
-    const preloadAndSwap = (laneIdx, photoIdx) => {
-      lastPhotoIdxRef.current[laneIdx] = photoIdx
+    const loadPhoto = (photoIdx, attempt = 0) => {
+      if (readyPhotos.has(photoIdx)) return Promise.resolve(true)
+      if (attempt === 0 && loadingPromises.has(photoIdx)) {
+        return loadingPromises.get(photoIdx)
+      }
+
       const photo = GALLERY_PHOTOS[photoIdx]
-      if (!photo) return
+      if (!photo) return Promise.resolve(false)
 
-      const preloader = new Image()
-      preloader.decoding = 'async'
-      preloader.src = photo.src
+      const promise = new Promise((resolve) => {
+        const img = new Image()
+        img.decoding = 'async'
 
-      const commitSwap = () => {
-        if (disposed || lastPhotoIdxRef.current[laneIdx] !== photoIdx) return
-        const imgEl = imgRefs.current[laneIdx]
-        if (imgEl && imgEl.src !== photo.src) {
-          imgEl.src = photo.src
-          imgEl.alt = photo.alt
+        const finishSuccess = () => {
+          if (disposed) {
+            resolve(false)
+            return
+          }
+          readyPhotos.add(photoIdx)
+          loadingPromises.delete(photoIdx)
+          resolve(true)
         }
+
+        const handleFailure = () => {
+          if (disposed) {
+            resolve(false)
+            return
+          }
+          if (attempt < 1) {
+            const timer = window.setTimeout(() => {
+              retryTimers.delete(timer)
+              if (disposed) {
+                resolve(false)
+                return
+              }
+              loadPhoto(photoIdx, attempt + 1).then(resolve)
+            }, 500)
+            retryTimers.add(timer)
+          } else {
+            loadingPromises.delete(photoIdx)
+            resolve(false)
+          }
+        }
+
+        img.onload = () => {
+          if (img.naturalWidth === 0) {
+            handleFailure()
+            return
+          }
+          if (typeof img.decode === 'function') {
+            img.decode().then(finishSuccess).catch(finishSuccess)
+          } else {
+            finishSuccess()
+          }
+        }
+        img.onerror = handleFailure
+
+        img.src =
+          attempt === 0
+            ? photo.src
+            : `${photo.src}${photo.src.includes('?') ? '&' : '?'}retry=${attempt}`
+      })
+
+      if (attempt === 0) {
+        loadingPromises.set(photoIdx, promise)
+      }
+      return promise
+    }
+
+    const commitPhotoToLane = (laneIdx, photoIdx) => {
+      const photo = GALLERY_PHOTOS[photoIdx]
+      const imgEl = imgRefs.current[laneIdx]
+      if (!photo || !imgEl) return
+      if (appliedSrcRef.current[laneIdx] !== photo.src) {
+        imgEl.src = photo.src
+        imgEl.alt = photo.alt
+        appliedSrcRef.current[laneIdx] = photo.src
+      }
+    }
+
+    const preloadAndAssign = (laneIdx, photoIdx) => {
+      desiredPhotoIdxRef.current[laneIdx] = photoIdx
+
+      if (readyPhotos.has(photoIdx)) {
+        commitPhotoToLane(laneIdx, photoIdx)
+        return
       }
 
-      if (typeof preloader.decode === 'function') {
-        preloader.decode().then(commitSwap).catch(commitSwap)
-      } else {
-        preloader.onload = commitSwap
-        preloader.onerror = commitSwap
+      loadPhoto(photoIdx).then((ok) => {
+        if (disposed || desiredPhotoIdxRef.current[laneIdx] !== photoIdx) return
+        if (ok) {
+          commitPhotoToLane(laneIdx, photoIdx)
+          if (prefersReducedMotion) applyFrame(INITIAL_OFFSET)
+        } else if (!appliedSrcRef.current[laneIdx] && readyPhotos.size > 0) {
+          // Fallback to any already-decoded photo so this lane never flies out blank
+          const fallbackIdx = readyPhotos.values().next().value
+          commitPhotoToLane(laneIdx, fallbackIdx)
+        }
+      })
+    }
+
+    const bootstrapInitialPhotos = () => {
+      if (hasPreloadedInitial) return
+      hasPreloadedInitial = true
+
+      // Load lanes in 2 small waves so the browser doesn't saturate connections
+      for (let idx = 0; idx < Math.min(4, laneCount); idx += 1) {
+        preloadAndAssign(idx, idx % totalPhotos)
       }
+      const waveTimer = window.setTimeout(() => {
+        retryTimers.delete(waveTimer)
+        if (disposed) return
+        for (let idx = 4; idx < laneCount; idx += 1) {
+          preloadAndAssign(idx, idx % totalPhotos)
+        }
+      }, 350)
+      retryTimers.add(waveTimer)
     }
 
     const applyFrame = (elapsedMs) => {
@@ -196,7 +290,8 @@ export default function GalleryPreview() {
 
       for (let idx = 0; idx < laneCount; idx += 1) {
         const el = cardRefs.current[idx]
-        if (!el) continue
+        const imgEl = imgRefs.current[idx]
+        if (!el || !imgEl) continue
 
         const lane = MOTION_LANES[idx]
         const shifted = elapsedMs - idx * STAGGER_MS
@@ -204,16 +299,23 @@ export default function GalleryPreview() {
         const localMs = shifted - cycle * CYCLE_DURATION_MS
         const isVisible = localMs <= ACTIVE_DURATION_MS
 
-        // Pre-decode and swap the next photo during the 11.4s hidden cooldown window
-        const targetCycle = isVisible ? cycle : cycle + 1
+        const targetCycle = isVisible ? Math.max(0, cycle) : Math.max(0, cycle + 1)
         const launchSeq = targetCycle * laneCount + idx
         const photoIdx = ((launchSeq % totalPhotos) + totalPhotos) % totalPhotos
 
-        if (lastPhotoIdxRef.current[idx] !== photoIdx) {
-          preloadAndSwap(idx, photoIdx)
+        // Swap quietly during cooldown (or if the lane has no photo applied yet)
+        if (hasPreloadedInitial) {
+          if (!isVisible && desiredPhotoIdxRef.current[idx] !== photoIdx) {
+            preloadAndAssign(idx, photoIdx)
+          } else if (isVisible && !appliedSrcRef.current[idx] && desiredPhotoIdxRef.current[idx] !== photoIdx) {
+            preloadAndAssign(idx, photoIdx)
+          }
         }
 
-        if (!isVisible) {
+        const hasDecodedImage =
+          Boolean(appliedSrcRef.current[idx]) && imgEl.complete && imgEl.naturalWidth > 0
+
+        if (!isVisible || !hasDecodedImage) {
           if (visibleStateRef.current[idx]) {
             el.style.opacity = '0'
             el.style.visibility = 'hidden'
@@ -223,7 +325,6 @@ export default function GalleryPreview() {
         }
 
         const u = localMs / ACTIVE_DURATION_MS
-        // Pure continuous perspective acceleration — never slows down or freezes at full size
         const depth = Math.pow(u, 1.38)
         const scale = lerp(lane.startScale, lane.endScale, depth)
         const cx = lerp(lane.startX, lane.endX, depth) * stageW
@@ -250,10 +351,6 @@ export default function GalleryPreview() {
 
     syncLayoutMetrics()
 
-    // Seed initial phase so 2–3 cards are already gliding mid-flight on first paint
-    const INITIAL_OFFSET = 3200
-    applyFrame(INITIAL_OFFSET)
-
     const resizeObserver = new ResizeObserver(() => {
       syncLayoutMetrics()
       if (prefersReducedMotion) {
@@ -262,10 +359,24 @@ export default function GalleryPreview() {
     })
     resizeObserver.observe(stageEl)
 
+    // Start preloading smoothly 500px before the user scrolls to #gallery
+    const nearObserver = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          bootstrapInitialPhotos()
+          nearObserver.disconnect()
+        }
+      },
+      { rootMargin: '500px 0px' },
+    )
+    nearObserver.observe(stageEl)
+
     if (prefersReducedMotion) {
       return () => {
         disposed = true
+        retryTimers.forEach((t) => window.clearTimeout(t))
         resizeObserver.disconnect()
+        nearObserver.disconnect()
       }
     }
 
@@ -277,10 +388,11 @@ export default function GalleryPreview() {
       }
     }
 
-    const intersectionObserver = new IntersectionObserver(
+    const viewObserver = new IntersectionObserver(
       ([entry]) => {
         isInView = entry.isIntersecting
         if (isInView) {
+          bootstrapInitialPhotos()
           if (pausedAt !== null && startTime !== null) {
             startTime += performance.now() - pausedAt
             pausedAt = null
@@ -296,14 +408,14 @@ export default function GalleryPreview() {
       },
       { threshold: 0.05 },
     )
-
-    intersectionObserver.observe(stageEl)
-    rafId = requestAnimationFrame(tick)
+    viewObserver.observe(stageEl)
 
     return () => {
       disposed = true
+      retryTimers.forEach((t) => window.clearTimeout(t))
       resizeObserver.disconnect()
-      intersectionObserver.disconnect()
+      nearObserver.disconnect()
+      viewObserver.disconnect()
       if (rafId) cancelAnimationFrame(rafId)
     }
   }, [])
@@ -325,36 +437,31 @@ export default function GalleryPreview() {
         {/* Exact SPIRIT 2–3 Card Staggered Depth Conveyor (Rotates through src/assets/gallery) */}
         {GALLERY_PHOTOS.length > 0 && (
           <div aria-hidden="true" className="pointer-events-none absolute inset-0 isolate">
-            {MOTION_LANES.map((lane, idx) => {
-              const initialPhoto = GALLERY_PHOTOS[idx % GALLERY_PHOTOS.length]
-              return (
-                <div
-                  key={lane.id}
+            {MOTION_LANES.map((lane, idx) => (
+              <div
+                key={lane.id}
+                ref={(el) => {
+                  cardRefs.current[idx] = el
+                }}
+                className="absolute left-0 top-0 origin-top-left overflow-hidden border border-[#fbeee0]/20 bg-[#16110f]"
+                style={{
+                  boxShadow: 'rgb(0, 0, 0) 4.97512px 4.97512px 0px 0px',
+                  willChange: 'transform, opacity',
+                  contain: 'layout paint',
+                  opacity: 0,
+                  visibility: 'hidden',
+                }}
+              >
+                <img
                   ref={(el) => {
-                    cardRefs.current[idx] = el
+                    imgRefs.current[idx] = el
                   }}
-                  className="absolute left-0 top-0 origin-top-left overflow-hidden bg-[#16110f]"
-                  style={{
-                    boxShadow: 'rgb(0, 0, 0) 4.97512px 4.97512px 0px 0px',
-                    willChange: 'transform, opacity',
-                    contain: 'layout paint',
-                    opacity: 0,
-                    visibility: 'hidden',
-                  }}
-                >
-                  <img
-                    ref={(el) => {
-                      imgRefs.current[idx] = el
-                    }}
-                    src={initialPhoto.src}
-                    alt={initialPhoto.alt}
-                    decoding="async"
-                    loading="eager"
-                    className="h-full w-full object-cover"
-                  />
-                </div>
-              )
-            })}
+                  alt=""
+                  decoding="async"
+                  className="h-full w-full object-cover"
+                />
+              </div>
+            ))}
           </div>
         )}
 

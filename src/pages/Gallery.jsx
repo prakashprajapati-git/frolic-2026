@@ -1,40 +1,55 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
 import PageMasthead from '../components/shared/PageMasthead';
-import { galleryItems } from '../data/gallery';
+import { galleryItems as fallbackItems } from '../data/gallery';
 
-const GALLERY_FILTERS = [
-  { id: 'ALL', label: 'ALL' },
-  { id: 'CRICKET_FOOTBALL', label: 'CRICKET & FOOTBALL' },
-  { id: 'COURT_SPORTS', label: 'COURT SPORTS' },
-  { id: 'INDOOR_TRACK', label: 'INDOOR & TRACK' },
-];
+const localGalleryModules = import.meta.glob(
+  '/src/assets/gallery/*.{jpg,jpeg,png,webp,avif,JPG,JPEG,PNG,WEBP,AVIF}',
+  { eager: true, import: 'default' }
+);
 
-const SPORT_GROUPS = {
-  CRICKET_FOOTBALL: ['Cricket', 'Football'],
-  COURT_SPORTS: ['Volleyball', 'Basketball', 'Badminton'],
-  INDOOR_TRACK: [
-    'Chess',
-    'Tug of War',
-    'Table Tennis',
-    'Shot Put',
-    'Championship',
-  ],
-};
+const CAMPUS_PHOTOS = Object.entries(localGalleryModules)
+  .sort(([pathA], [pathB]) =>
+    pathA.localeCompare(pathB, undefined, { numeric: true, sensitivity: 'base' })
+  )
+  .map(([, src], idx) => ({
+    id: `campus-photo-${idx + 1}`,
+    title: `Arena Highlight #${String(idx + 1).padStart(2, '0')}`,
+    sport: 'FROLIC Archive',
+    day: 'RVSCET Jamshedpur',
+    category: 'Campus',
+    caption: 'Captured live across the courts, track, and main ground at RVSCET.',
+    image: src,
+  }));
 
-function GalleryImage({ item, className = '' }) {
-  const [stage, setStage] = useState(item.localImage ? 'local' : 'remote');
-  const src = stage === 'local' ? item.localImage : item.image;
+const DISPLAY_ITEMS = CAMPUS_PHOTOS.length > 0 ? CAMPUS_PHOTOS : fallbackItems;
+
+function GalleryImage({ item, className = '', eager = false }) {
+  const [retryCount, setRetryCount] = useState(0);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setRetryCount(0);
+    setLoaded(false);
+    setFailed(false);
+  }, [item.id, item.image]);
+
+  const baseSrc = item.image;
+  const src =
+    retryCount === 0 || !baseSrc
+      ? baseSrc
+      : `${baseSrc}${baseSrc.includes('?') ? '&' : '?'}retry=${retryCount}`;
 
   const handleError = () => {
-    if (stage === 'local' && item.image) {
-      setStage('remote');
+    if (retryCount < 2) {
+      setRetryCount((prev) => prev + 1);
     } else {
-      setStage('fallback');
+      setFailed(true);
     }
   };
 
-  if (stage === 'fallback' || !src) {
+  if (failed || !src) {
     return (
       <div
         className={`flex h-full w-full items-center justify-center bg-[#170f0d] p-6 text-center ${className}`}
@@ -54,40 +69,36 @@ function GalleryImage({ item, className = '' }) {
     <img
       src={src}
       alt={item.title}
-      loading="lazy"
+      loading={eager ? 'eager' : 'lazy'}
       decoding="async"
+      onLoad={() => setLoaded(true)}
       onError={handleError}
-      className={className}
+      className={`${className} transition-opacity duration-300 ${
+        loaded ? 'opacity-100' : 'opacity-0'
+      }`}
     />
   );
 }
 
 export default function Gallery() {
-  const [activeFilter, setActiveFilter] = useState('ALL');
   const [lightboxIndex, setLightboxIndex] = useState(null);
 
-  const filteredItems = useMemo(() => {
-    if (activeFilter === 'ALL') return galleryItems;
-    const allowed = SPORT_GROUPS[activeFilter] ?? [];
-    return galleryItems.filter((item) => allowed.includes(item.sport));
-  }, [activeFilter]);
-
   const activeItem =
-    lightboxIndex !== null ? filteredItems[lightboxIndex] ?? null : null;
+    lightboxIndex !== null ? DISPLAY_ITEMS[lightboxIndex] ?? null : null;
 
   const showPrev = useCallback(() => {
     setLightboxIndex((prev) =>
       prev === null
         ? null
-        : (prev - 1 + filteredItems.length) % filteredItems.length
+        : (prev - 1 + DISPLAY_ITEMS.length) % DISPLAY_ITEMS.length
     );
-  }, [filteredItems.length]);
+  }, []);
 
   const showNext = useCallback(() => {
     setLightboxIndex((prev) =>
-      prev === null ? null : (prev + 1) % filteredItems.length
+      prev === null ? null : (prev + 1) % DISPLAY_ITEMS.length
     );
-  }, [filteredItems.length]);
+  }, []);
 
   useEffect(() => {
     if (lightboxIndex === null) return;
@@ -113,7 +124,7 @@ export default function Gallery() {
       <PageMasthead
         tag="MEMORIES OF THE BATTLE"
         title="Gallery"
-        subtitle="Highlights, floodlit battles, and podium moments from across all seven branches over three days of FROLIC."
+        subtitle="Highlights, floodlit battles, and podium moments from across all six squads over three days of FROLIC."
       />
 
       <section
@@ -124,81 +135,45 @@ export default function Gallery() {
           paddingBottom: 'clamp(64px, 6vw, 120px)',
         }}
       >
-        {/* Filter Tabs */}
-        <div
-          role="tablist"
-          aria-label="Filter gallery photos by sport group"
-          className="mb-10 flex flex-wrap items-center gap-3"
-        >
-          {GALLERY_FILTERS.map((tab) => {
-            const isActive = activeFilter === tab.id;
-            const count =
-              tab.id === 'ALL'
-                ? galleryItems.length
-                : galleryItems.filter((item) =>
-                    (SPORT_GROUPS[tab.id] ?? []).includes(item.sport)
-                  ).length;
-
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => {
-                  setActiveFilter(tab.id);
-                  setLightboxIndex(null);
-                }}
-                className={`inline-flex items-center gap-2.5 border px-5 py-3 font-condensed text-sm font-bold uppercase tracking-[0.1em] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffecd8] ${
-                  isActive
-                    ? 'border-[#db1f17] bg-[#db1f17] text-[#ffecd8]'
-                    : 'border-[#332924] bg-[#171210] text-[#fbeee0]/75 hover:border-[#fbeee0]/40 hover:text-[#ffecd8]'
-                }`}
-              >
-                <span>{tab.label}</span>
-                <span
-                  className={`px-1.5 py-0.5 text-[11px] leading-none ${
-                    isActive
-                      ? 'bg-[#0c0908]/35 text-[#ffecd8]'
-                      : 'bg-[#0c0908] text-[#fbeee0]/55'
-                  }`}
-                >
-                  {String(count).padStart(2, '0')}
-                </span>
-              </button>
-            );
-          })}
+        <div className="mb-8 flex items-center justify-between border-b border-[#332924] pb-4">
+          <span className="font-condensed text-sm font-bold uppercase tracking-[0.14em] text-[#e0341f]">
+            // OFFICIAL CAMPUS ARCHIVE
+          </span>
+          <span className="font-condensed text-sm font-bold uppercase tracking-[0.14em] text-[#fbeee0]/65">
+            {String(DISPLAY_ITEMS.length).padStart(2, '0')} PHOTOS
+          </span>
         </div>
 
         {/* Rounded White-Bordered SPIRIT-Style Gallery Grid */}
         <div className="grid grid-cols-1 gap-7 sm:grid-cols-2 xl:grid-cols-3">
-          {filteredItems.map((item, idx) => (
+          {DISPLAY_ITEMS.map((item, idx) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setLightboxIndex(idx)}
               className="group relative flex flex-col overflow-hidden rounded-[22px] border-2 border-[#f5f1ea]/80 bg-[#171210] text-left shadow-[5px_5px_0px_#000] transition-all duration-300 hover:-translate-y-1 hover:border-[#db1f17] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffecd8]"
             >
-              <div className="relative aspect-[705/500] w-full overflow-hidden bg-black">
+              <div className="relative aspect-[705/500] w-full overflow-hidden bg-[#120d0b]">
                 <GalleryImage
                   item={item}
+                  eager={idx < 3}
                   className="h-full w-full object-cover transition-transform duration-500 ease-field group-hover:scale-105"
                 />
                 <div
                   aria-hidden="true"
-                  className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/15 to-transparent"
+                  className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent"
                 />
 
                 <div className="absolute inset-x-4 top-4 flex items-center justify-between gap-2">
                   <span className="border border-[#fbeee0]/30 bg-[#0c0908]/80 px-2.5 py-1 font-condensed text-xs font-bold uppercase tracking-[0.12em] text-[#ffecd8] backdrop-blur-sm">
-                    {item.sport} · {item.category}
+                    {item.sport}
                   </span>
                   <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#0c0908]/75 text-[#ffecd8] opacity-0 transition-opacity group-hover:opacity-100">
                     <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
                   </span>
                 </div>
 
-                <span className="absolute bottom-3 left-4 font-helvetica text-[11px] uppercase tracking-[0.14em] text-[#fbeee0]/75">
+                <span className="absolute bottom-3 left-4 font-helvetica text-[11px] uppercase tracking-[0.14em] text-[#fbeee0]/80">
                   {item.day}
                 </span>
               </div>
@@ -238,7 +213,7 @@ export default function Gallery() {
                   {activeItem.sport}
                 </span>
                 <span className="font-helvetica text-xs uppercase tracking-[0.14em] text-[#fbeee0]/65">
-                  {activeItem.day} · {activeItem.category}
+                  {activeItem.day}
                 </span>
               </div>
 
@@ -257,10 +232,11 @@ export default function Gallery() {
               <GalleryImage
                 key={activeItem.id}
                 item={activeItem}
+                eager
                 className="h-full w-full object-contain"
               />
 
-              {filteredItems.length > 1 && (
+              {DISPLAY_ITEMS.length > 1 && (
                 <>
                   <button
                     type="button"
@@ -294,7 +270,7 @@ export default function Gallery() {
               </div>
               <span className="shrink-0 font-condensed text-sm font-bold uppercase tracking-[0.14em] text-[#fbeee0]/50">
                 {String(lightboxIndex + 1).padStart(2, '0')} /{' '}
-                {String(filteredItems.length).padStart(2, '0')}
+                {String(DISPLAY_ITEMS.length).padStart(2, '0')}
               </span>
             </div>
           </div>
