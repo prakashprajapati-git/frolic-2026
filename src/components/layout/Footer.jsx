@@ -68,9 +68,9 @@ export default function Footer() {
 
   return (
     <footer
-  id="contact"
-  className="relative z-20 overflow-hidden bg-[#0c0908] text-[#fbeee0]"
->
+      id="contact"
+      className="relative z-20 overflow-hidden bg-[#0c0908] text-[#fbeee0]"
+    >
       <svg aria-hidden="true" className="absolute h-0 w-0" focusable="false">
         <defs>
           <clipPath id="spirit-footer-panel" clipPathUnits="objectBoundingBox">
@@ -310,14 +310,6 @@ export default function Footer() {
           >
             <p>© 2026 FROLIC — RVSCET JAMSHEDPUR. All rights reserved</p>
             <ul className="flex" style={{ gap: 'clamp(16px, 1.4691vw, 30px)' }}>
-              <li>
-                <Link
-                  to="/about"
-                  className="font-bold text-arena-cream underline-offset-4 transition-colors hover:underline focus:outline-none focus-visible:underline"
-                >
-                  Rules &amp; Format
-                </Link>
-              </li>
               <li>
                 <Link
                   to="/admin/login"
