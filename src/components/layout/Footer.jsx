@@ -2,11 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { sportNames } from '../../data/sports';
 
-// Transparent PNG cutout takes priority so the dark silhouettes completely block
-// the background glow, contours, and marquee just like SPIRIT.
+// Transparent WebP cutout takes priority for fast loading while keeping
+// solid silhouettes that block the background glow, contours, and marquee.
 const MASCOT_SOURCES = [
-  '/images/footer-mascots.png',
   '/images/footer-mascots.webp',
+  '/images/footer-mascots.png',
   '/images/footer-mascots.jpg',
   '/images/mascots.png',
   '/images/mascots.jpg',
@@ -238,7 +238,7 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Layer 1: Sports Marquee — passes cleanly behind the solid PNG legs */}
+          {/* Layer 1: Sports Marquee — passes cleanly behind the solid cutout legs */}
           <div
             className="relative z-10 overflow-hidden"
             style={{
@@ -275,7 +275,7 @@ export default function Footer() {
             </div>
           </div>
 
-          {/* Layer 2: Solid Opaque PNG Mascots (auto-switches off blend mode for .png) */}
+          {/* Layer 2: Solid Opaque Cutout Mascots (auto-switches off blend mode for .webp/.png) */}
           {!mascotMissing && (
             <div
               aria-hidden="true"
