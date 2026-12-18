@@ -73,6 +73,7 @@ export default function Admin() {
   const [authLoading, setAuthLoading] = useState(true);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [authError, setAuthError] = useState('');
   const [signingIn, setSigningIn] = useState(false);
 
@@ -334,6 +335,7 @@ export default function Admin() {
     setSigningIn(true);
     try {
       await signInWithEmailAndPassword(auth, email.trim(), password);
+      setShowPassword(false);
     } catch (err) {
       setAuthError(err.message.replace('Firebase: ', ''));
     } finally {
@@ -691,6 +693,31 @@ export default function Admin() {
         .frolic-admin .adm-input:focus {
           border-color: #e0341f;
         }
+        .frolic-admin .adm-input-pw {
+          padding-right: 42px;
+        }
+        .frolic-admin .adm-pw-toggle {
+          position: absolute;
+          top: 50%;
+          right: 8px;
+          transform: translateY(-50%);
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 30px;
+          height: 30px;
+          padding: 0;
+          border: none;
+          border-radius: 4px;
+          background: transparent;
+          color: rgba(251, 238, 224, 0.6);
+          cursor: pointer;
+          transition: color 150ms ease, background 150ms ease;
+        }
+        .frolic-admin .adm-pw-toggle:hover {
+          color: #fbeee0;
+          background: rgba(251, 238, 224, 0.08);
+        }
         .frolic-admin .adm-card {
           border-radius: 6px;
           border: 1px solid rgba(251, 238, 224, 0.15);
@@ -772,14 +799,58 @@ export default function Admin() {
                 <label className="mb-1.5 block font-helvetica text-[11px] font-bold uppercase tracking-[0.12em] text-[#fbeee0]/75">
                   Password
                 </label>
-                <input
-                  type="password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
-                  className="adm-input"
-                />
+                <div className="relative">
+                  <input
+                    type={showPassword ? 'text' : 'password'}
+                    required
+                    autoComplete="current-password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="••••••••"
+                    className="adm-input adm-input-pw"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    aria-pressed={showPassword}
+                    className="adm-pw-toggle"
+                  >
+                    {showPassword ? (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-4 w-4"
+                        aria-hidden="true"
+                      >
+                        <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                        <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                        <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                        <line x1="1" y1="1" x2="23" y2="23" />
+                      </svg>
+                    ) : (
+                      <svg
+                        xmlns="http://www.w3.org/2000/svg"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className="h-4 w-4"
+                        aria-hidden="true"
+                      >
+                        <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                        <circle cx="12" cy="12" r="3" />
+                      </svg>
+                    )}
+                  </button>
+                </div>
               </div>
 
               {authError && (
