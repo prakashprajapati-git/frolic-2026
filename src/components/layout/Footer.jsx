@@ -24,12 +24,11 @@ const LEFT_LINKS = [
   { to: '/events', label: 'Events' },
   { to: '/schedule', label: 'Schedule' },
   { to: '/leaderboard', label: 'Leaderboard' },
-  { to: '/teams', label: 'Teams' },
 ];
 
 const RIGHT_LINKS = [
+  { to: '/teams', label: 'Teams' },
   { to: '/gallery', label: 'Gallery' },
-  { to: '/about', label: 'About' },
   { to: '/faq', label: 'FAQ' },
 ];
 
@@ -195,7 +194,7 @@ export default function Footer() {
               <nav aria-label="Pages">
                 <ul
                   className="flex flex-col"
-                  style={{ gap: 'clamp(10px, 1.3712vw, 28px)' }}
+                  style={{ gap: 'clamp(12px, 1.45vw, 30px)' }}
                 >
                   {LEFT_LINKS.map((link) => (
                     <li key={link.to}>
@@ -217,7 +216,7 @@ export default function Footer() {
               <nav aria-label="Explore FROLIC">
                 <ul
                   className="flex flex-col items-end"
-                  style={{ gap: 'clamp(12px, 1.763vw, 36px)' }}
+                  style={{ gap: 'clamp(14px, 1.85vw, 38px)' }}
                 >
                   {RIGHT_LINKS.map((link) => (
                     <li key={link.to}>
@@ -298,7 +297,7 @@ export default function Footer() {
             </div>
           )}
 
-  {/* Layer 3 (Bottom): Copyright & Admin Left, Agency-Style Developer Credit Right */}
+          {/* Layer 3 (Bottom): Copyright & Admin Left, Agency-Style Developer Credit Right */}
           <div
             className="relative z-30 flex flex-col gap-5 font-helvetica leading-[1.2] text-[#fbeee0]/65 sm:flex-row sm:items-end sm:justify-between"
             style={{
