@@ -1,15 +1,28 @@
 import { Link, useLocation } from 'react-router-dom';
 
+const VIDEO_BACKDROP_ROUTES = [
+  '/events',
+  '/schedule',
+  '/leaderboard',
+  '/live',
+  '/teams',
+];
+
 export default function Header({ onOpenMenu, menuOpen }) {
   const { pathname } = useLocation();
   const isHome = pathname === '/';
+  const isLeaderboard = pathname === '/leaderboard';
+  const isLive = pathname === '/live';
+  const hasVideoBackdrop = VIDEO_BACKDROP_ROUTES.includes(pathname);
 
   return (
     <header
       className={
         isHome
           ? 'absolute inset-x-0 top-0 z-30 flex items-center justify-between text-[#ffecd8]'
-          : 'relative z-30 flex items-center justify-between border-b border-[#fbeee0]/10 bg-[#0c0908] text-[#ffecd8]'
+          : hasVideoBackdrop
+            ? 'relative z-30 flex items-center justify-between border-b border-[#fbeee0]/10 bg-[#0c0908]/55 text-[#ffecd8] backdrop-blur-md'
+            : 'relative z-30 flex items-center justify-between border-b border-[#fbeee0]/10 bg-[#0c0908] text-[#ffecd8]'
       }
       style={{
         paddingLeft: 'clamp(20px, 2.3506vw, 48px)',
@@ -20,56 +33,82 @@ export default function Header({ onOpenMenu, menuOpen }) {
     >
       <div
         className="flex items-center"
-        style={{ gap: 'clamp(20px, 5.8276vw, 119px)' }}
+        style={{ gap: 'clamp(20px, 4.2vw, 84px)' }}
       >
         <Link
           to="/"
           aria-label="FROLIC — home"
           className="transition-opacity hover:opacity-70 focus:outline-none focus-visible:ring-2 focus-visible:ring-current"
         >
-          <svg
-            viewBox="0 0 46 22"
-            fill="none"
+          <span
             role="img"
-            aria-label="FROLIC"
-            className="h-auto w-[clamp(28px,2.2037vw,45px)]"
-            xmlns="http://www.w3.org/2000/svg"
-          >
-            <g fill="currentColor">
-              <path d="M9.6 0H34.5L32.1 4.4H12.9L10.8 8.4H27.2L24.8 12.8H8.4L3.5 22H0L9.6 0Z" />
-              <path d="M36.8 0H46L39.8 11.4H30.6L36.8 0Z" fill="#E0341F" />
-              <path d="M27.6 15.6H37.4L33.9 22H24.1L27.6 15.6Z" />
-            </g>
-          </svg>
+            aria-label="FROLIC 26"
+            className={`block shrink-0 ${isHome ? 'bg-[#fbeee0]' : 'bg-current'}`}
+            style={{
+              width: 'clamp(96px, 8.2vw, 150px)',
+              height: 'clamp(36px, 3.1vw, 56px)',
+              WebkitMaskImage: "url('/images/frolic-lockup.png')",
+              WebkitMaskRepeat: 'no-repeat',
+              WebkitMaskPosition: 'left center',
+              WebkitMaskSize: 'contain',
+              maskImage: "url('/images/frolic-lockup.png')",
+              maskRepeat: 'no-repeat',
+              maskPosition: 'left center',
+              maskSize: 'contain',
+            }}
+          />
         </Link>
 
         <p
-          className="whitespace-nowrap font-helvetica uppercase leading-[0.8]"
+          className="hidden whitespace-nowrap font-helvetica uppercase leading-[0.8] md:block"
           style={{
             fontSize: 'clamp(12px, 1.1753vw, 24px)',
             letterSpacing: '-0.04em',
           }}
         >
-          // 3 DAYS · 7 BRANCHES
+          // 3 DAYS · 8 BRANCHES
         </p>
       </div>
 
       <div
         className="flex items-center justify-end"
-        style={{ gap: 'clamp(16px, 5.8276vw, 119px)' }}
+        style={{ gap: 'clamp(16px, 4.2vw, 84px)' }}
       >
-        <Link
-          to="/leaderboard"
-          className="flex items-center justify-center bg-white font-helvetica font-medium uppercase leading-none text-[#4f4f4f] transition-colors hover:bg-[#ffecd8]"
-          style={{
-            height: 'clamp(34px, 2.4486vw, 50px)',
-            paddingInline: 'clamp(16px, 1.763vw, 36px)',
-            fontSize: 'clamp(11px, 0.9794vw, 20px)',
-            letterSpacing: '-0.04em',
-          }}
-        >
-          LEADERBOARD
-        </Link>
+        <div className="flex items-center gap-2.5 sm:gap-3.5">
+          {!isLive && (
+            <Link
+              to="/live"
+              className="group flex items-center justify-center gap-2 border border-[#e0341f]/80 bg-[#0c0908]/60 font-helvetica font-medium uppercase leading-none text-[#ffecd8] backdrop-blur-sm transition-colors duration-200 hover:border-[#e0341f] hover:bg-[#e0341f] hover:text-[#fbeee0] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e0341f]"
+              style={{
+                height: 'clamp(34px, 2.4486vw, 50px)',
+                paddingInline: 'clamp(12px, 1.45vw, 28px)',
+                fontSize: 'clamp(10px, 0.92vw, 18px)',
+                letterSpacing: '-0.02em',
+              }}
+            >
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 animate-pulse rounded-full bg-[#e0341f] transition-colors duration-200 group-hover:bg-[#fbeee0]"
+              />
+              <span className="whitespace-nowrap">LIVE CENTER</span>
+            </Link>
+          )}
+
+          {!isLeaderboard && (
+            <Link
+              to="/leaderboard"
+              className="flex items-center justify-center bg-white font-helvetica font-medium uppercase leading-none text-[#4f4f4f] transition-colors hover:bg-[#ffecd8] focus:outline-none focus-visible:ring-2 focus-visible:ring-current"
+              style={{
+                height: 'clamp(34px, 2.4486vw, 50px)',
+                paddingInline: 'clamp(14px, 1.763vw, 36px)',
+                fontSize: 'clamp(10px, 0.9794vw, 20px)',
+                letterSpacing: '-0.04em',
+              }}
+            >
+              LEADERBOARD
+            </Link>
+          )}
+        </div>
 
         <button
           type="button"

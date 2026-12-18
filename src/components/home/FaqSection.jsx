@@ -1,8 +1,40 @@
 import { useState } from 'react';
-import { faqs } from '../../data/faq';
+
+const FROLIC_FAQS = [
+  {
+    id: 'what-is-frolic',
+    question: 'What is FROLIC 2026?',
+    answer:
+      'FROLIC 2026 is the annual inter-branch sports festival hosted at R.V.S. College of Engineering and Technology (RVSCET), Jamshedpur, running from 21 to 23 December 2026.',
+  },
+  {
+    id: 'branches-and-squads',
+    question: 'How do the branches and squads compete?',
+    answer:
+      'Eight academic branches compete across six squads: CSE (Logical), ME (Torque), CE (Concreto), EEE (Power), ECE (Silicon), and MCA (Compiler — combining BBA, BCA, and MCA). Points from Boys, Girls, and Open events add directly to each squad’s overall championship tally.',
+  },
+  {
+    id: 'point-system',
+    question: 'How does the FROLIC 2026 point system work?',
+    answer:
+      'Points are calculated per player using 4 for 1st / Winner, 2 for 2nd / Runner-Up, and 1 for 3rd.\nKnockout team and indoor games (Cricket, Football, Tug of War, Volleyball, Basketball, Badminton Doubles, Carrom Doubles, Chess, and Table Tennis) award Winner (×4) and Runner-Up (×2) points only.\nTrack & Field (100m, 400m, 4×100m Relay), Shot Put, and Face Painting award 1st (×4), 2nd (×2), and 3rd (×1) points.',
+  },
+  {
+    id: 'lineup-formats',
+    question: 'Which events are part of FROLIC 2026?',
+    answer:
+      'The lineup spans Main Ground events (Cricket, Football, Tug of War), Court events (Basketball, Volleyball with 25-point sets including a 25-point decider, and 2v2 Badminton Doubles), Track & Field (Boys & Girls 100m, 400m, and 4×100m Relay plus Shot Put), Indoor events (Chess, 2v2 Carrom Doubles, Table Tennis), and Open Face Painting.',
+  },
+  {
+    id: 'live-scores-and-schedule',
+    question: 'When will exact match schedules, rosters, and live scores appear?',
+    answer:
+      'Official match fixtures, squad rosters, live scorecards, and championship standings update automatically on the website as draws are finalized and results are recorded during the festival.',
+  },
+];
 
 export default function FaqSection() {
-  const [openId, setOpenId] = useState(faqs[0]?.id ?? null);
+  const [openId, setOpenId] = useState(FROLIC_FAQS[0]?.id ?? null);
 
   const toggleItem = (id) => {
     setOpenId((prev) => (prev === id ? null : id));
@@ -36,7 +68,7 @@ export default function FaqSection() {
             gap: 'clamp(30px, 3.428vw, 70px)',
           }}
         >
-          {faqs.map((item) => {
+          {FROLIC_FAQS.map((item) => {
             const isOpen = openId === item.id;
             const panelId = `faq-panel-${item.id}`;
 
@@ -52,7 +84,7 @@ export default function FaqSection() {
                     aria-expanded={isOpen}
                     aria-controls={panelId}
                     onClick={() => toggleItem(item.id)}
-                    className="flex w-full items-end justify-between gap-6 text-left transition-opacity duration-200 hover:opacity-70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ffecd8]"
+                    className="flex w-full items-end justify-between gap-6 text-left transition-opacity duration-200 hover:opacity-70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#e0341f]"
                     style={{ paddingInline: 'clamp(2px, 0.1959vw, 4px)' }}
                   >
                     <span

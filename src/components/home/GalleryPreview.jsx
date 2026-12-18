@@ -1,152 +1,229 @@
 import { useEffect, useRef } from 'react'
 
-// Replace these URLs with your college photos in /images/gallery/img1.jpg ... img8.jpg anytime
-const GALLERY_CARDS = [
+// Auto-imports every image placed inside frolic-app/src/assets/gallery/
+const galleryModules = import.meta.glob(
+  '/src/assets/gallery/*.{jpg,jpeg,png,webp,avif,JPG,JPEG,PNG,WEBP,AVIF}',
+  { eager: true, import: 'default' },
+)
+
+const GALLERY_PHOTOS = Object.entries(galleryModules)
+  .sort(([pathA], [pathB]) =>
+    pathA.localeCompare(pathB, undefined, { numeric: true, sensitivity: 'base' }),
+  )
+  .map(([path, src], idx) => {
+    const fileName = path
+      .split('/')
+      .pop()
+      ?.replace(/\.[^/.]+$/, '')
+      .replace(/[-_]+/g, ' ')
+    return {
+      id: `gallery-photo-${idx}`,
+      src,
+      alt: fileName ? `FROLIC RVSCET — ${fileName}` : `FROLIC RVSCET highlight ${idx + 1}`,
+    }
+  })
+
+// Exact SPIRIT 8 depth trajectories — photos from src/assets/gallery/ rotate through these lanes
+const MOTION_LANES = [
   {
-    id: 'volleyball',
-    src: 'https://images.unsplash.com/photo-1612872087720-bb876e2e67d1?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Volleyball blockers rising at the net during FROLIC',
+    id: 'lane-1',
     startX: 0.48,
     startY: 0.78,
     endX: 0.16,
     endY: 0.45,
     startScale: 0.28,
-    endScale: 1.06,
+    endScale: 1.08,
   },
   {
-    id: 'basketball-indoor',
-    src: 'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Basketball player driving toward the rim during FROLIC',
+    id: 'lane-2',
     startX: 0.27,
     startY: 0.85,
     endX: -0.04,
     endY: 0.74,
     startScale: 0.27,
-    endScale: 0.96,
+    endScale: 0.98,
   },
   {
-    id: 'basketball-court',
-    src: 'https://images.unsplash.com/photo-1519861531473-9200262188bf?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Outdoor basketball clash between branches at FROLIC',
+    id: 'lane-3',
     startX: 0.77,
     startY: 0.88,
     endX: 0.79,
     endY: 0.78,
     startScale: 0.28,
-    endScale: 1.04,
+    endScale: 1.06,
   },
   {
-    id: 'cricket',
-    src: 'https://images.unsplash.com/photo-1531415074968-036ba1b575da?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Inter-branch cricket match action at FROLIC',
+    id: 'lane-4',
     startX: 0.62,
     startY: 0.79,
     endX: 0.31,
     endY: 0.47,
     startScale: 0.28,
-    endScale: 1.08,
+    endScale: 1.1,
   },
   {
-    id: 'football',
-    src: 'https://images.unsplash.com/photo-1574629810360-7efbbe195018?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Floodlit football match on the main ground at FROLIC',
+    id: 'lane-5',
     startX: 0.71,
     startY: 0.8,
     endX: 0.45,
     endY: 0.49,
     startScale: 0.28,
-    endScale: 1.08,
+    endScale: 1.1,
   },
   {
-    id: 'badminton',
-    src: 'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Badminton smash on the indoor court at FROLIC',
+    id: 'lane-6',
     startX: 0.77,
     startY: 0.8,
     endX: 0.58,
     endY: 0.47,
     startScale: 0.28,
-    endScale: 1.02,
+    endScale: 1.04,
   },
   {
-    id: 'podium',
-    src: 'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Winning branch athletes celebrating together at FROLIC',
+    id: 'lane-7',
     startX: 0.43,
     startY: 0.84,
     endX: 0.04,
     endY: 0.66,
     startScale: 0.27,
-    endScale: 0.98,
+    endScale: 1.0,
   },
   {
-    id: 'chess',
-    src: 'https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=1000&q=80',
-    alt: 'Focused chess match during FROLIC indoor events',
+    id: 'lane-8',
     startX: 0.55,
     startY: 0.82,
     endX: 0.23,
     endY: 0.58,
     startScale: 0.28,
-    endScale: 1.06,
+    endScale: 1.08,
   },
 ]
 
-// Exact SPIRIT pacing: 1 new photo every 2.1s, each active for 5.4s (only 2-3 visible at once)
+// Exact SPIRIT pacing: 1 new photo every 2.1s, active for 5.4s (2–3 visible at once, zero pause)
 const STAGGER_MS = 2100
 const ACTIVE_DURATION_MS = 5400
-const CYCLE_DURATION_MS = GALLERY_CARDS.length * STAGGER_MS
+const CYCLE_DURATION_MS = MOTION_LANES.length * STAGGER_MS
 
 function lerp(a, b, t) {
   return a + (b - a) * t
 }
 
 function getCardOpacity(u) {
-  // Subtle emerge from dark bottom -> full crisp foreground -> brisk fade-out at peak size
+  // Soft emerge from dark depth -> crisp full foreground -> brisk fade-out while still flying forward
   if (u < 0.18) return lerp(0, 0.55, u / 0.18)
   if (u < 0.44) return lerp(0.55, 1, (u - 0.18) / 0.26)
-  if (u < 0.86) return 1
-  return Math.max(0, 1 - (u - 0.86) / 0.14)
+  if (u < 0.85) return 1
+  return Math.max(0, 1 - (u - 0.85) / 0.15)
 }
 
 export default function GalleryPreview() {
   const stageRef = useRef(null)
   const cardRefs = useRef([])
+  const imgRefs = useRef([])
+  const lastPhotoIdxRef = useRef(
+    MOTION_LANES.map((_, idx) =>
+      GALLERY_PHOTOS.length > 0 ? idx % GALLERY_PHOTOS.length : -1,
+    ),
+  )
+  const visibleStateRef = useRef(MOTION_LANES.map(() => false))
+  const zIndexStateRef = useRef(MOTION_LANES.map(() => -1))
 
   useEffect(() => {
     const stageEl = stageRef.current
-    if (!stageEl) return
+    if (!stageEl || GALLERY_PHOTOS.length === 0) return
 
     const prefersReducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const totalPhotos = GALLERY_PHOTOS.length
+    const laneCount = MOTION_LANES.length
+
+    let disposed = false
     let rafId = null
     let isInView = true
     let startTime = null
     let pausedAt = null
 
-    const applyFrame = (elapsedMs) => {
-      const rect = stageEl.getBoundingClientRect()
-      const stageW = rect.width || window.innerWidth
-      const stageH = rect.height || 760
+    // Cached layout metrics — updated ONLY on resize, never inside requestAnimationFrame
+    const metrics = {
+      stageW: stageEl.clientWidth || window.innerWidth,
+      stageH: stageEl.clientHeight || 760,
+      cardW: 560,
+      cardH: 397,
+    }
 
-      // Foreground cards peak at ~40% of stage width with SPIRIT's 705x500 landscape ratio
-      const cardW = Math.min(720, Math.max(290, stageW * 0.39))
-      const cardH = cardW * (500 / 705)
-      const radius = Math.min(48, Math.max(22, cardW * 0.068))
+    const syncLayoutMetrics = () => {
+      metrics.stageW = stageEl.clientWidth || window.innerWidth
+      metrics.stageH = stageEl.clientHeight || 760
+      metrics.cardW = Math.min(720, Math.max(290, metrics.stageW * 0.39))
+      metrics.cardH = metrics.cardW * (500 / 705)
+      const radius = Math.min(48, Math.max(22, metrics.cardW * 0.068))
 
-      GALLERY_CARDS.forEach((lane, idx) => {
-        const el = cardRefs.current[idx]
+      cardRefs.current.forEach((el) => {
         if (!el) return
+        el.style.width = `${metrics.cardW}px`
+        el.style.height = `${metrics.cardH}px`
+        el.style.borderRadius = `${radius}px`
+      })
+    }
 
-        const offsetMs = elapsedMs - idx * STAGGER_MS
-        const localMs = ((offsetMs % CYCLE_DURATION_MS) + CYCLE_DURATION_MS) % CYCLE_DURATION_MS
+    const preloadAndSwap = (laneIdx, photoIdx) => {
+      lastPhotoIdxRef.current[laneIdx] = photoIdx
+      const photo = GALLERY_PHOTOS[photoIdx]
+      if (!photo) return
 
-        if (localMs > ACTIVE_DURATION_MS) {
-          el.style.opacity = '0'
-          el.style.visibility = 'hidden'
-          return
+      const preloader = new Image()
+      preloader.decoding = 'async'
+      preloader.src = photo.src
+
+      const commitSwap = () => {
+        if (disposed || lastPhotoIdxRef.current[laneIdx] !== photoIdx) return
+        const imgEl = imgRefs.current[laneIdx]
+        if (imgEl && imgEl.src !== photo.src) {
+          imgEl.src = photo.src
+          imgEl.alt = photo.alt
+        }
+      }
+
+      if (typeof preloader.decode === 'function') {
+        preloader.decode().then(commitSwap).catch(commitSwap)
+      } else {
+        preloader.onload = commitSwap
+        preloader.onerror = commitSwap
+      }
+    }
+
+    const applyFrame = (elapsedMs) => {
+      const { stageW, stageH, cardW, cardH } = metrics
+
+      for (let idx = 0; idx < laneCount; idx += 1) {
+        const el = cardRefs.current[idx]
+        if (!el) continue
+
+        const lane = MOTION_LANES[idx]
+        const shifted = elapsedMs - idx * STAGGER_MS
+        const cycle = Math.floor(shifted / CYCLE_DURATION_MS)
+        const localMs = shifted - cycle * CYCLE_DURATION_MS
+        const isVisible = localMs <= ACTIVE_DURATION_MS
+
+        // Pre-decode and swap the next photo during the 11.4s hidden cooldown window
+        const targetCycle = isVisible ? cycle : cycle + 1
+        const launchSeq = targetCycle * laneCount + idx
+        const photoIdx = ((launchSeq % totalPhotos) + totalPhotos) % totalPhotos
+
+        if (lastPhotoIdxRef.current[idx] !== photoIdx) {
+          preloadAndSwap(idx, photoIdx)
+        }
+
+        if (!isVisible) {
+          if (visibleStateRef.current[idx]) {
+            el.style.opacity = '0'
+            el.style.visibility = 'hidden'
+            visibleStateRef.current[idx] = false
+          }
+          continue
         }
 
         const u = localMs / ACTIVE_DURATION_MS
+        // Pure continuous perspective acceleration — never slows down or freezes at full size
         const depth = Math.pow(u, 1.38)
         const scale = lerp(lane.startScale, lane.endScale, depth)
         const cx = lerp(lane.startX, lane.endX, depth) * stageW
@@ -155,23 +232,42 @@ export default function GalleryPreview() {
         const ty = cy - (cardH * scale) / 2
 
         const opacity = getCardOpacity(u)
-        const zIndex = Math.round(u * 100)
+        const zIndex = Math.round(u * 60)
 
-        el.style.visibility = 'visible'
-        el.style.width = `${cardW}px`
-        el.style.height = `${cardH}px`
-        el.style.borderRadius = `${radius}px`
-        el.style.transform = `translate3d(${tx.toFixed(2)}px, ${ty.toFixed(2)}px, 0px) scale(${scale.toFixed(4)})`
+        if (!visibleStateRef.current[idx]) {
+          el.style.visibility = 'visible'
+          visibleStateRef.current[idx] = true
+        }
+        if (zIndexStateRef.current[idx] !== zIndex) {
+          el.style.zIndex = String(zIndex)
+          zIndexStateRef.current[idx] = zIndex
+        }
+
+        el.style.transform = `translate3d(${tx.toFixed(1)}px, ${ty.toFixed(1)}px, 0) scale(${scale.toFixed(4)})`
         el.style.opacity = opacity.toFixed(3)
-        el.style.zIndex = String(zIndex)
-      })
+      }
     }
 
-    // Seed initial phase so 2-3 cards are already mid-flight on first paint
+    syncLayoutMetrics()
+
+    // Seed initial phase so 2–3 cards are already gliding mid-flight on first paint
     const INITIAL_OFFSET = 3200
     applyFrame(INITIAL_OFFSET)
 
-    if (prefersReducedMotion) return
+    const resizeObserver = new ResizeObserver(() => {
+      syncLayoutMetrics()
+      if (prefersReducedMotion) {
+        applyFrame(INITIAL_OFFSET)
+      }
+    })
+    resizeObserver.observe(stageEl)
+
+    if (prefersReducedMotion) {
+      return () => {
+        disposed = true
+        resizeObserver.disconnect()
+      }
+    }
 
     const tick = (now) => {
       if (startTime === null) startTime = now - INITIAL_OFFSET
@@ -181,7 +277,7 @@ export default function GalleryPreview() {
       }
     }
 
-    const observer = new IntersectionObserver(
+    const intersectionObserver = new IntersectionObserver(
       ([entry]) => {
         isInView = entry.isIntersecting
         if (isInView) {
@@ -201,11 +297,13 @@ export default function GalleryPreview() {
       { threshold: 0.05 },
     )
 
-    observer.observe(stageEl)
+    intersectionObserver.observe(stageEl)
     rafId = requestAnimationFrame(tick)
 
     return () => {
-      observer.disconnect()
+      disposed = true
+      resizeObserver.disconnect()
+      intersectionObserver.disconnect()
       if (rafId) cancelAnimationFrame(rafId)
     }
   }, [])
@@ -219,33 +317,46 @@ export default function GalleryPreview() {
       <div
         ref={stageRef}
         className="relative mx-auto w-full max-w-[2042px] overflow-hidden"
-        style={{ height: 'clamp(560px, 53.428vw, 1091px)' }}
+        style={{
+          height: 'clamp(560px, 53.428vw, 1091px)',
+          contain: 'layout style paint',
+        }}
       >
-        {/* Fast, 2-3 Card Staggered Depth Conveyor */}
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 isolate">
-          {GALLERY_CARDS.map((card, idx) => (
-            <div
-              key={card.id}
-              ref={(el) => {
-                cardRefs.current[idx] = el
-              }}
-              className="absolute left-0 top-0 origin-top-left overflow-hidden bg-[#16110f] will-change-transform"
-              style={{
-                boxShadow: 'rgb(0, 0, 0) 4.97512px 4.97512px 0px 0px',
-                opacity: 0,
-                visibility: 'hidden',
-              }}
-            >
-              <img
-                src={card.src}
-                alt={card.alt}
-                decoding="async"
-                loading="lazy"
-                className="h-full w-full object-cover"
-              />
-            </div>
-          ))}
-        </div>
+        {/* Exact SPIRIT 2–3 Card Staggered Depth Conveyor (Rotates through src/assets/gallery) */}
+        {GALLERY_PHOTOS.length > 0 && (
+          <div aria-hidden="true" className="pointer-events-none absolute inset-0 isolate">
+            {MOTION_LANES.map((lane, idx) => {
+              const initialPhoto = GALLERY_PHOTOS[idx % GALLERY_PHOTOS.length]
+              return (
+                <div
+                  key={lane.id}
+                  ref={(el) => {
+                    cardRefs.current[idx] = el
+                  }}
+                  className="absolute left-0 top-0 origin-top-left overflow-hidden bg-[#16110f]"
+                  style={{
+                    boxShadow: 'rgb(0, 0, 0) 4.97512px 4.97512px 0px 0px',
+                    willChange: 'transform, opacity',
+                    contain: 'layout paint',
+                    opacity: 0,
+                    visibility: 'hidden',
+                  }}
+                >
+                  <img
+                    ref={(el) => {
+                      imgRefs.current[idx] = el
+                    }}
+                    src={initialPhoto.src}
+                    alt={initialPhoto.alt}
+                    decoding="async"
+                    loading="eager"
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              )
+            })}
+          </div>
+        )}
 
         {/* Top & Bottom Obsidian Fade Gradients */}
         <div

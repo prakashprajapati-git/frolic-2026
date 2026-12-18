@@ -6,12 +6,9 @@ import Schedule from './pages/Schedule';
 import Leaderboard from './pages/Leaderboard';
 import Teams from './pages/Teams';
 import Gallery from './pages/Gallery';
-import Posters from './pages/Posters';
-import Sponsors from './pages/Sponsors';
-import About from './pages/About';
+import Live from './pages/Live';
 import FAQ from './pages/FAQ';
-import AdminLogin from './pages/AdminLogin';
-import AdminDashboard from './pages/AdminDashboard';
+import Admin from './pages/Admin';
 
 export default function App() {
   return (
@@ -21,17 +18,15 @@ export default function App() {
           <Route path="/" element={<Home />} />
           <Route path="/events" element={<Events />} />
           <Route path="/schedule" element={<Schedule />} />
+          <Route path="/live" element={<Live />} />
           <Route path="/leaderboard" element={<Leaderboard />} />
           <Route path="/teams" element={<Teams />} />
           <Route path="/gallery" element={<Gallery />} />
-          <Route path="/posters" element={<Posters />} />
-          <Route path="/sponsors" element={<Sponsors />} />
-          <Route path="/about" element={<About />} />
           <Route path="/faq" element={<FAQ />} />
         </Route>
 
-        <Route path="/admin/login" element={<AdminLogin />} />
-        <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/admin" element={<Admin />} />
+        <Route path="/admin/login" element={<Navigate to="/admin" replace />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

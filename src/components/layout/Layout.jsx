@@ -5,13 +5,14 @@ import MenuOverlay from './MenuOverlay';
 import Footer from './Footer';
 
 export default function Layout() {
-  const { pathname } = useLocation();
+  const { pathname, hash } = useLocation();
   const [menuOpenedPath, setMenuOpenedPath] = useState(null);
   const menuOpen = menuOpenedPath === pathname;
 
   useEffect(() => {
+    if (hash) return;
     window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-  }, [pathname]);
+  }, [pathname, hash]);
 
   return (
     <div className="relative min-h-screen overflow-x-clip bg-[#0c0908] text-[#fbeee0] selection:bg-[#ffecd8] selection:text-black">

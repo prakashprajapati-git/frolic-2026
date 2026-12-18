@@ -20,7 +20,7 @@ export const aboutData = {
     {
       index: '03',
       title: 'Three Days',
-      body: 'From Day 1 morning kickoffs to Day 3 floodlit finals, nine sports unfold across campus courts, grounds, and indoor halls under unified refereeing and live scoring.',
+      body: 'From Day 1 morning kickoffs to Day 3 floodlit finals, fourteen disciplines unfold across campus courts, grounds, tracks, and indoor halls under unified refereeing and live scoring.',
       footer: 'FROLIC ’26 — 03',
     },
     {
@@ -43,13 +43,13 @@ export const aboutData = {
     },
     {
       label: 'Disciplines',
-      value: '9 SPORTS',
-      detail: 'Field, court, indoor & strength events with separate Boys & Girls categories.',
+      value: '14 EVENTS',
+      detail: 'Cricket, Football, Tug of War, Volleyball, Basketball, Badminton (Doubles), Carrom (Doubles), Chess, TT, Athletics (100m, 400m & Relay), Shot Put & Face Painting.',
     },
     {
       label: 'Scoring',
-      value: '10 / 6 / 4',
-      detail: 'Gold, silver, and bronze podium points feeding the live Branch Leaderboard.',
+      value: '4 / 2 / 1',
+      detail: 'Per-player points: Winner / 1st (×4), Runner-Up / 2nd (×2), plus 3rd (×1) for Track & Field, Shot Put & Face Painting.',
     },
   ],
   intraCollegeRules: [

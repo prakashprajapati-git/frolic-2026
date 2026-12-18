@@ -6,7 +6,9 @@ export const galleryItems = [
     day: 'Day 1',
     category: 'Boys',
     caption: 'CSE and CE clash under twilight skies on the Central Athletics Ground.',
-    image: '/images/gallery/football-kickoff.jpg',
+    localImage: '/images/gallery/football-kickoff.jpg',
+    image:
+      'https://images.unsplash.com/photo-1508098682722-e99c43a406b2?auto=format&fit=crop&w=1200&q=80',
   },
   {
     id: 'gal-02',
@@ -15,7 +17,9 @@ export const galleryItems = [
     day: 'Day 1',
     category: 'Girls',
     caption: 'Double block rises at the net during the Girls quarterfinal showdown.',
-    image: '/images/gallery/volleyball-block.jpg',
+    localImage: '/images/gallery/volleyball-block.jpg',
+    image:
+      'https://images.unsplash.com/photo-1592656094267-764a45160876?auto=format&fit=crop&w=1200&q=80',
   },
   {
     id: 'gal-03',
@@ -24,7 +28,9 @@ export const galleryItems = [
     day: 'Day 1',
     category: 'Boys',
     caption: 'ME seals a tense 5-run victory on the final delivery against EEE.',
-    image: '/images/gallery/cricket-oval.jpg',
+    localImage: '/images/gallery/cricket-oval.jpg',
+    image:
+      'https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=1200&q=80',
   },
   {
     id: 'gal-04',
@@ -33,7 +39,9 @@ export const galleryItems = [
     day: 'Day 2',
     category: 'Boys',
     caption: 'Contested layup in front of packed branch bleachers.',
-    image: '/images/gallery/basketball-drive.jpg',
+    localImage: '/images/gallery/basketball-drive.jpg',
+    image:
+      'https://images.unsplash.com/photo-1546519638-68e109498ffc?auto=format&fit=crop&w=1200&q=80',
   },
   {
     id: 'gal-05',
@@ -42,7 +50,9 @@ export const galleryItems = [
     day: 'Day 2',
     category: 'Girls',
     caption: 'Eight athletes digging in as the chalk line shifts inch by inch.',
-    image: '/images/gallery/tug-of-war-anchor.jpg',
+    localImage: '/images/gallery/tug-of-war-anchor.jpg',
+    image:
+      'https://images.unsplash.com/photo-1517649763962-0c623066013b?auto=format&fit=crop&w=1200&q=80',
   },
   {
     id: 'gal-06',
@@ -51,7 +61,9 @@ export const galleryItems = [
     day: 'Day 2',
     category: 'Girls',
     caption: 'Rapid rally exchanges inside the Indoor Badminton Arena.',
-    image: '/images/gallery/badminton-smash.jpg',
+    localImage: '/images/gallery/badminton-smash.jpg',
+    image:
+      'https://images.unsplash.com/photo-1626224583764-f87db24ac4ea?auto=format&fit=crop&w=1200&q=80',
   },
   {
     id: 'gal-07',
@@ -60,7 +72,9 @@ export const galleryItems = [
     day: 'Day 1',
     category: 'Boys',
     caption: 'Clock scramble in the final round of the inter-branch rapid Swiss.',
-    image: '/images/gallery/chess-rapid.jpg',
+    localImage: '/images/gallery/chess-rapid.jpg',
+    image:
+      'https://images.unsplash.com/photo-1529699211952-734e80c4d42b?auto=format&fit=crop&w=1200&q=80',
   },
   {
     id: 'gal-08',
@@ -69,6 +83,8 @@ export const galleryItems = [
     day: 'Day 3',
     category: 'Overall',
     caption: 'Branch captains gather at center field as the FROLIC champion is crowned.',
-    image: '/images/gallery/championship-trophy.jpg',
+    localImage: '/images/gallery/championship-trophy.jpg',
+    image:
+      'https://images.unsplash.com/photo-1578269174936-2709b6aeb913?auto=format&fit=crop&w=1200&q=80',
   },
 ];

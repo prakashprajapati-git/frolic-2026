@@ -1,0 +1,658 @@
+import { SQUAD_META } from './frolicDb';
+
+function getSquadName(code) {
+  return SQUAD_META[code]?.name || code;
+}
+
+export function formatOvers(legalBalls) {
+  return `${Math.floor(legalBalls / 6)}.${legalBalls % 6}`;
+}
+
+function calcSR(runs, balls) {
+  return balls > 0 ? ((runs / balls) * 100).toFixed(1) : '0.0';
+}
+
+function calcEcon(runs, balls) {
+  return balls > 0 ? (runs / (balls / 6)).toFixed(2) : '0.00';
+}
+
+function createInningsState(battingCode, bowlingCode, openingNames = {}) {
+  const strikerName = openingNames.striker?.trim() || `${battingCode} Batter 1`;
+  const nonStrikerName = openingNames.nonStriker?.trim() || `${battingCode} Batter 2`;
+  const bowlerName = openingNames.bowler?.trim() || `${bowlingCode} Bowler 1`;
+
+  return {
+    battingCode,
+    bowlingCode,
+    runs: 0,
+    wickets: 0,
+    legalBalls: 0,
+    extras: { wd: 0, nb: 0 },
+    batters: [
+      { name: strikerName, r: 0, b: 0, fours: 0, sixes: 0, out: false, status: 'not out' },
+      { name: nonStrikerName, r: 0, b: 0, fours: 0, sixes: 0, out: false, status: 'not out' },
+    ],
+    strikerIdx: 0,
+    nonStrikerIdx: 1,
+    bowlers: [
+      { name: bowlerName, balls: 0, m: 0, r: 0, w: 0 },
+    ],
+    currentBowlerIdx: 0,
+    lastOverBowlerIdx: -1,
+    needsNewBowler: false,
+    partnershipRuns: 0,
+    partnershipBalls: 0,
+    fallOfWickets: [],
+    recentBalls: [],
+    commentary: [],
+  };
+}
+
+function formatExtrasText(extras) {
+  const total = (extras?.wd || 0) + (extras?.nb || 0);
+  if (total === 0) return '0';
+  const parts = [];
+  if (extras.wd) parts.push(`w ${extras.wd}`);
+  if (extras.nb) parts.push(`nb ${extras.nb}`);
+  return `${total} (${parts.join(', ')})`;
+}
+
+export function syncCricketView(match) {
+  const engine = match._cricket;
+  if (!engine) return match;
+
+  const { maxOvers, currentInningsIdx, inningsState } = engine;
+  const inn1 = inningsState[0];
+  const inn2 = inningsState[1] || null;
+  const activeInn = inningsState[currentInningsIdx] || inn1;
+  const target = inn1 ? inn1.runs + 1 : null;
+
+  const teamAScore = `${inn1.runs}/${inn1.wickets}`;
+  const teamAMeta = `${formatOvers(inn1.legalBalls)} ov`;
+
+  const teamBScore = inn2 ? `${inn2.runs}/${inn2.wickets}` : 'Yet to bat';
+  const teamBMeta = inn2 ? `${formatOvers(inn2.legalBalls)} ov` : '';
+
+  const crr =
+    activeInn.legalBalls > 0
+      ? (activeInn.runs / (activeInn.legalBalls / 6)).toFixed(2)
+      : '0.00';
+
+  let rrr = '';
+  let autoStatusNote = `${activeInn.battingCode} ${activeInn.runs}/${activeInn.wickets} (${formatOvers(activeInn.legalBalls)} / ${maxOvers} ov)`;
+
+  if (currentInningsIdx === 1 && inn2) {
+    const runsNeeded = Math.max(0, target - inn2.runs);
+    const ballsLeft = Math.max(0, maxOvers * 6 - inn2.legalBalls);
+    if (inn2.runs >= target) {
+      const wktsLeft = Math.max(1, 10 - inn2.wickets);
+      autoStatusNote = `${inn2.battingCode} won by ${wktsLeft} ${wktsLeft === 1 ? 'wicket' : 'wickets'}`;
+      rrr = '0.00';
+    } else if (ballsLeft === 0 || inn2.wickets >= 10) {
+      if (inn2.runs === inn1.runs) {
+        autoStatusNote = 'Match Tied';
+      } else {
+        const margin = inn1.runs - inn2.runs;
+        autoStatusNote = `${inn1.battingCode} won by ${margin} ${margin === 1 ? 'run' : 'runs'}`;
+      }
+      rrr = '-';
+    } else {
+      rrr = ((runsNeeded / ballsLeft) * 6).toFixed(2);
+      autoStatusNote = `${inn2.battingCode} need ${runsNeeded} ${runsNeeded === 1 ? 'run' : 'runs'} in ${ballsLeft} ${ballsLeft === 1 ? 'ball' : 'balls'}`;
+    }
+  } else if (inn1.legalBalls >= maxOvers * 6 || inn1.wickets >= 10) {
+    autoStatusNote = `Innings Break · Target ${target} (${maxOvers} ov)`;
+  }
+
+  const striker = activeInn.batters[activeInn.strikerIdx];
+  const nonStriker = activeInn.batters[activeInn.nonStrikerIdx];
+  const liveBatters = [striker, nonStriker]
+    .filter(Boolean)
+    .map((b, idx) => ({
+      name: idx === 0 ? `${b.name}*` : b.name,
+      r: b.r,
+      b: b.b,
+      fours: b.fours,
+      sixes: b.sixes,
+      sr: calcSR(b.r, b.b),
+      onStrike: idx === 0,
+    }));
+
+  const activeBowler = activeInn.bowlers[activeInn.currentBowlerIdx] || activeInn.bowlers[0];
+  const liveBowler = activeBowler
+    ? {
+        name: activeBowler.name,
+        o: formatOvers(activeBowler.balls),
+        m: activeBowler.m || 0,
+        r: activeBowler.r,
+        w: activeBowler.w,
+        econ: calcEcon(activeBowler.r, activeBowler.balls),
+      }
+    : null;
+
+  const formattedInnings = inningsState
+    .map((inn, i) => ({
+      label:
+        i === 0
+          ? `${inn.battingCode} Innings (1st Innings)`
+          : `${inn.battingCode} Innings (Target: ${target})`,
+      total: `${inn.runs}/${inn.wickets}`,
+      overs: `${formatOvers(inn.legalBalls)} ov`,
+      extras: formatExtrasText(inn.extras),
+      didNotBat: '',
+      fallOfWickets: inn.fallOfWickets,
+      batting: inn.batters.map((b) => ({
+        name: !b.out ? `${b.name}*` : b.name,
+        status: b.status,
+        r: b.r,
+        b: b.b,
+        fours: b.fours,
+        sixes: b.sixes,
+        sr: calcSR(b.r, b.b),
+      })),
+      bowling: inn.bowlers.map((bw) => ({
+        name: bw.name,
+        o: formatOvers(bw.balls),
+        m: bw.m || 0,
+        r: bw.r,
+        w: bw.w,
+        econ: calcEcon(bw.r, bw.balls),
+      })),
+    }))
+    .reverse();
+
+  return {
+    ...match,
+    statusNote: match._manualNote ? match.statusNote : autoStatusNote,
+    teamA: {
+      ...match.teamA,
+      score: teamAScore,
+      meta: teamAMeta,
+    },
+    teamB: {
+      ...match.teamB,
+      score: teamBScore,
+      meta: teamBMeta,
+    },
+    liveStrip: {
+      crr,
+      rrr,
+      partnership: `${activeInn.partnershipRuns} (${activeInn.partnershipBalls})`,
+      recentBalls: activeInn.recentBalls,
+      batters: liveBatters,
+      bowler: liveBowler,
+    },
+    commentary: activeInn.commentary,
+    innings: formattedInnings,
+  };
+}
+
+export function createMatch({
+  sport,
+  division = '',
+  round = 'Knockout',
+  venue = 'Main Ground, RVSCET',
+  teamACode,
+  teamBCode,
+  maxOvers = 10,
+  toss = '',
+  striker = '',
+  nonStriker = '',
+  bowler = '',
+}) {
+  const id = `${sport.toLowerCase()}-${Date.now()}`;
+  const base = {
+    id,
+    sport,
+    division,
+    round,
+    venue,
+    status: 'LIVE',
+    statusNote: 'Match Underway',
+    teamA: { code: teamACode, name: getSquadName(teamACode), score: '0', meta: '' },
+    teamB: { code: teamBCode, name: getSquadName(teamBCode), score: '0', meta: '' },
+  };
+
+  if (sport === 'Cricket') {
+    const overs = Number(maxOvers) || 10;
+    const cricketMatch = {
+      ...base,
+      round: `${round} · ${overs} Overs`,
+      toss: toss || `${teamACode} batting first`,
+      _manualNote: false,
+      _cricket: {
+        maxOvers: overs,
+        currentInningsIdx: 0,
+        inningsState: [
+          createInningsState(teamACode, teamBCode, { striker, nonStriker, bowler }),
+        ],
+        history: [],
+      },
+    };
+    return syncCricketView(cricketMatch);
+  }
+
+  if (sport === 'Football') {
+    return {
+      ...base,
+      statusNote: '1st Half · 0′',
+      football: {
+        clock: '0′',
+        events: [],
+      },
+    };
+  }
+
+  if (sport === 'Basketball') {
+    return {
+      ...base,
+      statusNote: 'Q1 · Live',
+      basketball: {
+        quarterClock: 'Q1 · Live',
+        quarters: [
+          { q: 'Q1', a: 0, b: 0 },
+          { q: 'Q2', a: 0, b: 0 },
+          { q: 'Q3', a: 0, b: 0 },
+          { q: 'Q4', a: 0, b: 0 },
+        ],
+        scorers: [],
+      },
+    };
+  }
+
+  // Volleyball (Best of 3 · 25 Points/Set including decider)
+  return {
+    ...base,
+    round: `${round} · Best of 3`,
+    statusNote: 'Set 1 In Progress (0–0)',
+    teamA: { ...base.teamA, score: '0', meta: 'Sets Won' },
+    teamB: { ...base.teamB, score: '0', meta: 'Sets Won' },
+    volleyball: {
+      sets: [
+        { label: 'Set 1', a: 0, b: 0 },
+        { label: 'Set 2', a: 0, b: 0 },
+        { label: 'Set 3 (Decider)', a: 0, b: 0 },
+      ],
+    },
+  };
+}
+
+export function applyCricketBall(
+  match,
+  {
+    type,
+    runs = 0,
+    nextBatterName = '',
+    dismissedSide = 'striker',
+    dismissalType = 'Bowled',
+  },
+) {
+  const prevEngine = match._cricket;
+  if (!prevEngine) return match;
+
+  // Save snapshot for Undo (last 12 balls)
+  const snapshot = JSON.parse(
+    JSON.stringify({
+      currentInningsIdx: prevEngine.currentInningsIdx,
+      inningsState: prevEngine.inningsState,
+    }),
+  );
+  const nextHistory = [...(prevEngine.history || []), snapshot].slice(-12);
+
+  const inningsState = JSON.parse(JSON.stringify(prevEngine.inningsState));
+  const inn = inningsState[prevEngine.currentInningsIdx];
+  const striker = inn.batters[inn.strikerIdx];
+  const bowler = inn.bowlers[inn.currentBowlerIdx];
+
+  inn.needsNewBowler = false;
+
+  let ballBadge = String(runs);
+  let commentaryDetail =
+    runs === 0 ? 'Dot ball (0)' : `${runs} ${runs === 1 ? 'run' : 'runs'} (+${runs})`;
+  let isLegal = true;
+
+  if (type === 'WIDE') {
+    isLegal = false;
+    const totalWide = 1 + runs;
+    inn.runs += totalWide;
+    inn.extras.wd += totalWide;
+    bowler.r += totalWide;
+    inn.partnershipRuns += totalWide;
+    ballBadge = runs > 0 ? `WD+${runs}` : 'WD';
+    commentaryDetail = `WIDE (+${totalWide})`;
+  } else if (type === 'NOBALL') {
+    isLegal = false;
+    const totalNb = 1 + runs;
+    inn.runs += totalNb;
+    inn.extras.nb += 1;
+    striker.r += runs;
+    if (runs === 4) striker.fours += 1;
+    if (runs === 6) striker.sixes += 1;
+    bowler.r += totalNb;
+    inn.partnershipRuns += totalNb;
+    ballBadge = runs > 0 ? `NB+${runs}` : 'NB';
+    commentaryDetail = runs > 0 ? `NO BALL + ${runs} runs (+${totalNb})` : 'NO BALL (+1)';
+  } else if (type === 'WICKET') {
+    const outIdx =
+      dismissedSide === 'nonStriker' ? inn.nonStrikerIdx : inn.strikerIdx;
+    const outBatter = inn.batters[outIdx];
+    const isRunOut = dismissalType === 'Run Out';
+
+    inn.wickets += 1;
+    inn.legalBalls += 1;
+    striker.b += 1;
+    bowler.balls += 1;
+    if (!isRunOut) {
+      bowler.w += 1;
+    }
+
+    const statusMap = {
+      Bowled: `b ${bowler.name}`,
+      Caught: `c · b ${bowler.name}`,
+      LBW: `lbw b ${bowler.name}`,
+      Stumped: `st · b ${bowler.name}`,
+      'Run Out': 'run out',
+    };
+
+    outBatter.out = true;
+    outBatter.status = statusMap[dismissalType] || `b ${bowler.name}`;
+
+    ballBadge = 'W';
+    commentaryDetail = `WICKET (${dismissalType})! ${outBatter.name} departs`;
+    inn.fallOfWickets.push(
+      `${inn.wickets}-${inn.runs} (${outBatter.name}, ${formatOvers(inn.legalBalls)})`,
+    );
+    inn.partnershipRuns = 0;
+    inn.partnershipBalls = 0;
+
+    if (inn.wickets < 10) {
+      const newBatterLabel =
+        nextBatterName.trim() || `${inn.battingCode} Batter ${inn.batters.length + 1}`;
+      inn.batters.push({
+        name: newBatterLabel,
+        r: 0,
+        b: 0,
+        fours: 0,
+        sixes: 0,
+        out: false,
+        status: 'not out',
+      });
+      const newIdx = inn.batters.length - 1;
+      if (dismissedSide === 'nonStriker') {
+        inn.nonStrikerIdx = newIdx;
+      } else {
+        inn.strikerIdx = newIdx;
+      }
+    }
+  } else {
+    // Standard legal run delivery (0, 1, 2, 3, 4, 6)
+    inn.runs += runs;
+    inn.legalBalls += 1;
+    striker.r += runs;
+    striker.b += 1;
+    if (runs === 4) {
+      striker.fours += 1;
+      commentaryDetail = 'FOUR! (+4)';
+    } else if (runs === 6) {
+      striker.sixes += 1;
+      commentaryDetail = 'SIX! (+6)';
+    }
+    bowler.balls += 1;
+    bowler.r += runs;
+    inn.partnershipRuns += runs;
+    inn.partnershipBalls += 1;
+  }
+
+  // Auto strike swap on odd runs (1, 3, 5)
+  if (runs % 2 === 1) {
+    const tmp = inn.strikerIdx;
+    inn.strikerIdx = inn.nonStrikerIdx;
+    inn.nonStrikerIdx = tmp;
+  }
+
+  // Check if innings or chase just ended
+  const inn1 = inningsState[0];
+  const target = prevEngine.currentInningsIdx === 1 && inn1 ? inn1.runs + 1 : null;
+  const isChased = target !== null && inn.runs >= target;
+  const isInningsOver =
+    inn.wickets >= 10 || inn.legalBalls >= prevEngine.maxOvers * 6 || isChased;
+
+  // Auto strike swap + prompt for next bowler at end of every over
+  if (isLegal && inn.legalBalls > 0 && inn.legalBalls % 6 === 0) {
+    const tmp = inn.strikerIdx;
+    inn.strikerIdx = inn.nonStrikerIdx;
+    inn.nonStrikerIdx = tmp;
+
+    if (!isInningsOver) {
+      inn.lastOverBowlerIdx = inn.currentBowlerIdx;
+      inn.needsNewBowler = true;
+    }
+  }
+
+  const overTag = formatOvers(inn.legalBalls);
+  inn.recentBalls = [...inn.recentBalls, ballBadge].slice(-12);
+  inn.commentary = [
+    {
+      over: overTag,
+      ball: ballBadge,
+      text: `${bowler.name} to ${striker.name} — ${commentaryDetail}`,
+    },
+    ...inn.commentary,
+  ].slice(0, 25);
+
+  return syncCricketView({
+    ...match,
+    _manualNote: false,
+    _cricket: {
+      ...prevEngine,
+      inningsState,
+      history: nextHistory,
+    },
+  });
+}
+
+export function selectCricketBowler(match, { bowlerIdx = null, newBowlerName = '' }) {
+  const engine = match._cricket;
+  if (!engine) return match;
+
+  const inningsState = JSON.parse(JSON.stringify(engine.inningsState));
+  const inn = inningsState[engine.currentInningsIdx];
+
+  if (typeof bowlerIdx === 'number' && inn.bowlers[bowlerIdx]) {
+    inn.currentBowlerIdx = bowlerIdx;
+    inn.needsNewBowler = false;
+  } else if (newBowlerName.trim()) {
+    const clean = newBowlerName.trim();
+    const existingIdx = inn.bowlers.findIndex(
+      (b) => b.name.toLowerCase() === clean.toLowerCase(),
+    );
+    if (existingIdx >= 0) {
+      inn.currentBowlerIdx = existingIdx;
+    } else {
+      inn.bowlers.push({ name: clean, balls: 0, m: 0, r: 0, w: 0 });
+      inn.currentBowlerIdx = inn.bowlers.length - 1;
+    }
+    inn.needsNewBowler = false;
+  }
+
+  return syncCricketView({
+    ...match,
+    _cricket: {
+      ...engine,
+      inningsState,
+    },
+  });
+}
+
+export function undoCricketBall(match) {
+  const engine = match._cricket;
+  if (!engine || !engine.history || engine.history.length === 0) return match;
+
+  const history = [...engine.history];
+  const last = history.pop();
+
+  return syncCricketView({
+    ...match,
+    _manualNote: false,
+    _cricket: {
+      ...engine,
+      currentInningsIdx: last.currentInningsIdx,
+      inningsState: last.inningsState,
+      history,
+    },
+  });
+}
+
+export function swapCricketStrike(match) {
+  const engine = match._cricket;
+  if (!engine) return match;
+  const inningsState = JSON.parse(JSON.stringify(engine.inningsState));
+  const inn = inningsState[engine.currentInningsIdx];
+  const tmp = inn.strikerIdx;
+  inn.strikerIdx = inn.nonStrikerIdx;
+  inn.nonStrikerIdx = tmp;
+  return syncCricketView({
+    ...match,
+    _cricket: { ...engine, inningsState },
+  });
+}
+
+export function updateCricketNames(match, { strikerName, nonStrikerName, bowlerName }) {
+  const engine = match._cricket;
+  if (!engine) return match;
+  const inningsState = JSON.parse(JSON.stringify(engine.inningsState));
+  const inn = inningsState[engine.currentInningsIdx];
+
+  if (strikerName?.trim() && inn.batters[inn.strikerIdx]) {
+    inn.batters[inn.strikerIdx].name = strikerName.trim();
+  }
+  if (nonStrikerName?.trim() && inn.batters[inn.nonStrikerIdx]) {
+    inn.batters[inn.nonStrikerIdx].name = nonStrikerName.trim();
+  }
+  if (bowlerName?.trim() && inn.bowlers[inn.currentBowlerIdx]) {
+    inn.bowlers[inn.currentBowlerIdx].name = bowlerName.trim();
+  }
+
+  return syncCricketView({
+    ...match,
+    _cricket: { ...engine, inningsState },
+  });
+}
+
+export function startSecondInnings(match, openingNames = {}) {
+  const engine = match._cricket;
+  if (!engine) return match;
+  const inningsState = JSON.parse(JSON.stringify(engine.inningsState));
+  if (!inningsState[1]) {
+    inningsState.push(
+      createInningsState(match.teamB.code, match.teamA.code, openingNames),
+    );
+  }
+  return syncCricketView({
+    ...match,
+    _manualNote: false,
+    _cricket: {
+      ...engine,
+      currentInningsIdx: 1,
+      inningsState,
+    },
+  });
+}
+
+export function addFootballGoal(match, { side, player, min }) {
+  const teamCode = side === 'A' ? match.teamA.code : match.teamB.code;
+  const events = [
+    ...(match.football?.events || []),
+    {
+      min: min?.trim() || match.football?.clock || 'Live',
+      team: teamCode,
+      player: player?.trim() || `${teamCode} Goal`,
+    },
+  ];
+  const scoreA = events.filter((e) => e.team === match.teamA.code).length;
+  const scoreB = events.filter((e) => e.team === match.teamB.code).length;
+
+  return {
+    ...match,
+    teamA: { ...match.teamA, score: String(scoreA) },
+    teamB: { ...match.teamB, score: String(scoreB) },
+    football: {
+      ...(match.football || { clock: 'Live' }),
+      events,
+    },
+  };
+}
+
+export function removeFootballGoal(match, index) {
+  const events = (match.football?.events || []).filter((_, i) => i !== index);
+  const scoreA = events.filter((e) => e.team === match.teamA.code).length;
+  const scoreB = events.filter((e) => e.team === match.teamB.code).length;
+  return {
+    ...match,
+    teamA: { ...match.teamA, score: String(scoreA) },
+    teamB: { ...match.teamB, score: String(scoreB) },
+    football: {
+      ...(match.football || { clock: 'Live' }),
+      events,
+    },
+  };
+}
+
+export function updateBasketballQuarter(match, { quarterIndex, side, delta }) {
+  const quarters = (match.basketball?.quarters || []).map((q, idx) => {
+    if (idx !== quarterIndex) return q;
+    return {
+      ...q,
+      a: side === 'A' ? Math.max(0, q.a + delta) : q.a,
+      b: side === 'B' ? Math.max(0, q.b + delta) : q.b,
+    };
+  });
+  const totalA = quarters.reduce((sum, q) => sum + q.a, 0);
+  const totalB = quarters.reduce((sum, q) => sum + q.b, 0);
+  return {
+    ...match,
+    teamA: { ...match.teamA, score: String(totalA) },
+    teamB: { ...match.teamB, score: String(totalB) },
+    basketball: {
+      ...match.basketball,
+      quarters,
+    },
+  };
+}
+
+export function updateVolleyballSet(match, { setIndex, side, delta }) {
+  const sets = (match.volleyball?.sets || []).map((s, idx) => {
+    if (idx !== setIndex) return s;
+    return {
+      ...s,
+      a: side === 'A' ? Math.max(0, s.a + delta) : s.a,
+      b: side === 'B' ? Math.max(0, s.b + delta) : s.b,
+    };
+  });
+
+  // Official FROLIC-26 rule: Best of 3, every set (including 3rd decider) to 25 pts (win by 2)
+  let setsA = 0;
+  let setsB = 0;
+  sets.forEach((s) => {
+    if (s.a >= 25 && s.a - s.b >= 2) setsA += 1;
+    else if (s.b >= 25 && s.b - s.a >= 2) setsB += 1;
+  });
+
+  const summary = sets
+    .filter((s) => s.a > 0 || s.b > 0)
+    .map((s) => `${s.a}–${s.b}`)
+    .join(', ');
+
+  let statusNote = summary ? `Sets: ${summary}` : 'Set 1 In Progress';
+  if (setsA >= 2) statusNote = `${match.teamA.code} won ${setsA}–${setsB} (${summary})`;
+  else if (setsB >= 2) statusNote = `${match.teamB.code} won ${setsB}–${setsA} (${summary})`;
+
+  return {
+    ...match,
+    status: setsA >= 2 || setsB >= 2 ? 'FT' : match.status,
+    statusNote,
+    teamA: { ...match.teamA, score: String(setsA) },
+    teamB: { ...match.teamB, score: String(setsB) },
+    volleyball: { sets },
+  };
+}

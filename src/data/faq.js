@@ -9,19 +9,19 @@ export const faqs = [
     id: 'faq-2',
     question: 'What sports are included in FROLIC 2026?',
     answer:
-      'FROLIC features 9 core disciplines over 3 days: Volleyball, Football, Cricket, Tug of War, Basketball, Table Tennis, Chess, Badminton, and Shot Put.',
+      'FROLIC features 14 official events across 5 zones over 3 days: Cricket, Football, and Tug of War on the Main Ground; Volleyball, Basketball, and Badminton (Doubles) on the Courts; Carrom (Doubles), Chess, and Table Tennis Indoor; Athletics (100m, 400m, and 4×100m Relay) plus Shot Put in Track & Field; and Face Painting.',
   },
   {
     id: 'faq-3',
     question: 'Do Boys and Girls compete in separate categories?',
     answer:
-      'Yes, always. Boys and Girls never play against each other. Chess, Volleyball, Basketball, Tug of War, Badminton, Table Tennis, and Shot Put feature dedicated Boys and Girls brackets, each awarding full championship points independently.',
+      "Yes, always. Boys and Girls never play against each other. Volleyball, Basketball, Badminton (Doubles), Carrom (Doubles), Chess, Table Tennis, and Athletics (100m, 400m & 4×100m Relay) feature dedicated Boys and Girls brackets awarding points independently, while Cricket, Football, Tug of War, and Shot Put run in Men's / Open brackets and Face Painting runs in an Open category.",
   },
   {
     id: 'faq-4',
     question: 'How does the Branch Championship Leaderboard scoring work?',
     answer:
-      'Every sport category awards 10 points for 1st place, 6 points for 2nd place, and 4 points for 3rd place (plus any stage win bonuses configured by the Sports Committee). All points earned across Boys and Girls divisions accumulate into each branch’s live total on the Leaderboard.',
+      'Every playing spot awards 4 points per player for 1st place (Winner), 2 points per player for 2nd place (Runner-Up), and 1 point per player for 3rd place. Knockout team and indoor games award Winner (×4) and Runner-Up (×2) points only, while Track & Field, Shot Put, and Face Painting award 1st (×4), 2nd (×2), and 3rd (×1).',
   },
   {
     id: 'faq-5',

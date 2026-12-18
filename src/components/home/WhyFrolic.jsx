@@ -47,8 +47,8 @@ const CHAPTER_CARDS = [
   },
 ]
 
-// Update this to your exact FROLIC Day 1 kickoff date/time
-const TARGET_DATE = new Date('2026-12-28T09:00:00+05:30').getTime()
+// Official FROLIC 2026 Day 1 kickoff: 21 December 2026 at 10:00 AM IST
+const TARGET_DATE = new Date('2026-12-21T10:00:00+05:30').getTime()
 
 function getTimeRemaining() {
   const diff = Math.max(0, TARGET_DATE - Date.now())
@@ -58,6 +58,7 @@ function getTimeRemaining() {
   const seconds = Math.floor((diff / 1000) % 60)
 
   return {
+    isLive: diff === 0,
     days: String(days).padStart(2, '0'),
     hours: String(hours).padStart(2, '0'),
     minutes: String(minutes).padStart(2, '0'),
@@ -351,7 +352,7 @@ export default function WhyFrolic() {
                     letterSpacing: '0.18em',
                   }}
                 >
-                  The arena opens in
+                  {timeLeft.isLive ? 'The arena is live' : 'The arena opens in'}
                 </p>
 
                 <div
@@ -425,7 +426,7 @@ export default function WhyFrolic() {
                     letterSpacing: '0.1em',
                   }}
                 >
-                  3 DAYS · 7 BRANCHES · ANNUAL SPORTS FEST
+                  21.12.2026 · RVSCET JAMSHEDPUR
                 </p>
               </div>
             </div>

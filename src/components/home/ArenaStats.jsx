@@ -26,12 +26,12 @@ const ARENA_STATS = [
   },
   {
     label: 'Branches',
-    target: 7,
+    target: 8,
     step: 1,
     suffix: '',
     zeroText: '0',
     align: 'left',
-    line1: 'CSE, ME, CE, EEE, ECE, BCA and MCA',
+    line1: 'CSE, ME, CE, EEE, ECE, BBA, BCA and MCA',
     line2: 'battling for the overall championship.',
   },
   {

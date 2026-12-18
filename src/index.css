@@ -10,6 +10,7 @@
 
 @theme {
   --font-display: "DT Getai Grotesk Display", "Anton", "Oswald", sans-serif;
+  --font-helvetica: "Helvetica Neue", Helvetica, Arial, sans-serif;
   --font-condensed: "Fira Sans Condensed", "Archivo", sans-serif;
   --font-sans: "Poppins", sans-serif;
 
@@ -32,6 +33,13 @@
     background-color: var(--color-arena-bg);
     color: var(--color-arena-cream);
     scroll-behavior: smooth;
+  }
+}
+
+@layer utilities {
+  /* Compensates for DT Getai Grotesk Display's top-heavy glyph metrics */
+  .font-display {
+    padding-top: 0.12em;
   }
 }
 
@@ -78,4 +86,86 @@
 .animate-card-wave {
   transform-origin: center bottom;
   animation: card-wave-jiggle 620ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* ==========================================================================
+   SCOPED FROSTED OBSIDIAN BUTTONS (Overrides public/spirit.css button reset)
+   ========================================================================== */
+html body button.frolic-glass-card {
+  width: 100%;
+  background-color: rgba(12, 9, 8, 0.84);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(251, 238, 224, 0.18);
+  border-radius: 4px;
+  padding: 1.15rem 1.25rem;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 200ms ease, border-color 200ms ease;
+}
+
+html body button.frolic-glass-card:hover {
+  background-color: rgba(24, 14, 11, 0.9);
+  border-color: rgba(251, 238, 224, 0.36);
+}
+
+html body button.frolic-glass-card[data-active="true"] {
+  background-color: rgba(28, 15, 12, 0.92);
+  border-color: #e0341f;
+}
+
+html body button.frolic-glass-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background-color: rgba(12, 9, 8, 0.82);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  border: 1px solid rgba(251, 238, 224, 0.2);
+  border-radius: 2px;
+  padding: 0.48rem 0.9rem;
+  color: rgba(251, 238, 224, 0.8);
+  cursor: pointer;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
+}
+
+html body button.frolic-glass-pill:hover {
+  border-color: rgba(251, 238, 224, 0.45);
+  color: #fbeee0;
+}
+
+html body button.frolic-glass-pill[data-active="true"] {
+  background-color: #e0341f;
+  border-color: #e0341f;
+  color: #fbeee0;
+}
+
+html body button.frolic-glass-pill[data-variant="gold"] {
+  background-color: #f5b942;
+  border-color: #f5b942;
+  color: #0c0908;
+}
+
+html body button.frolic-glass-pill[data-variant="gold"]:hover {
+  opacity: 0.92;
+}
+
+html body button.frolic-glass-pill[data-variant="gold-soft"] {
+  background-color: rgba(245, 185, 66, 0.16);
+  border-color: #f5b942;
+  color: #fde68a;
+}
+
+html body button.frolic-glass-row {
+  background-color: transparent;
+  border: none;
+  padding: 1.25rem 1.5rem;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+
+html body button.frolic-glass-row:hover {
+  background-color: rgba(29, 17, 13, 0.78);
 }

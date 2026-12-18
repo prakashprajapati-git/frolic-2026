@@ -1,29 +1,24 @@
 export default function HeroSection() {
   return (
     <section className="relative flex min-h-[100svh] flex-col overflow-hidden bg-black text-[#ffecd8] selection:bg-[#ffecd8] selection:text-black">
-      {/* Atmospheric Obsidian Stadium Backdrop */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+      {/* Torch Handoff Video Backdrop with Atmospheric Fallback */}
+      <div className="absolute inset-0">
         <div
+          aria-hidden="true"
           className="absolute inset-0"
           style={{
             background:
               'radial-gradient(ellipse 80% 55% at 50% 42%, rgba(224, 52, 31, 0.22) 0%, rgba(120, 18, 12, 0.12) 38%, rgba(5, 3, 3, 0.92) 76%, #000000 100%)',
           }}
         />
-        <div
-          className="absolute inset-0 opacity-60"
-          style={{
-            background:
-              'conic-gradient(from 195deg at 50% 18%, transparent 0deg, rgba(255, 236, 216, 0.06) 24deg, transparent 52deg, rgba(224, 52, 31, 0.08) 140deg, transparent 190deg)',
-          }}
-        />
-        <div
-          className="absolute inset-0 opacity-[0.08]"
-          style={{
-            backgroundImage:
-              'radial-gradient(rgba(255, 236, 216, 0.65) 1px, transparent 1px)',
-            backgroundSize: '26px 26px',
-          }}
+        <video
+          className="relative h-full w-full object-cover"
+          src="/assets/media/torch-handoff-loop.mp4"
+          playsInline
+          preload="auto"
+          autoPlay
+          loop
+          muted
         />
       </div>
 
@@ -97,9 +92,9 @@ export default function HeroSection() {
             letterSpacing: '-0.025em',
           }}
         >
-          FROLIC is our college&apos;s Annual Inter-Branch Sports Festival.
-          Three days of fierce competition across 7 branches, bringing campus
-          energy and championship glory to every ground.
+          FROLIC 2026 is the Annual Inter-Branch Sports Festival of RVSCET Jamshedpur.
+Three days of fierce competition across 8 branches, bringing campus energy and
+championship glory to every ground.
         </p>
 
         <div

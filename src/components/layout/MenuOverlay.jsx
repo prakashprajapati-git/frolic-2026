@@ -1,21 +1,21 @@
 import { useEffect } from 'react';
-import { NavLink } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { X } from 'lucide-react';
 
 const NAV_LINKS = [
-  { to: '/', label: 'Home', end: true },
+  { to: '/', label: 'Home' },
   { to: '/events', label: 'Events' },
   { to: '/schedule', label: 'Schedule' },
+  { to: '/live', label: 'Live Center' },
   { to: '/leaderboard', label: 'Leaderboard' },
   { to: '/teams', label: 'Teams' },
-  { to: '/gallery', label: 'Gallery' },
-  { to: '/posters', label: 'Posters' },
-  { to: '/sponsors', label: 'Sponsors' },
-  { to: '/about', label: 'About' },
-  { to: '/faq', label: 'FAQ' },
+  { to: '/#gallery', label: 'Gallery', sectionId: 'gallery' },
+  { to: '/#faq', label: 'FAQ', sectionId: 'faq' },
 ];
 
 export default function MenuOverlay({ isOpen, onClose }) {
+  const { pathname, hash } = useLocation();
+
   useEffect(() => {
     if (!isOpen) return;
 
@@ -34,6 +34,40 @@ export default function MenuOverlay({ isOpen, onClose }) {
       window.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen, onClose]);
+
+  const isItemActive = (item) => {
+    if (item.sectionId) {
+      return pathname === '/' && hash === `#${item.sectionId}`;
+    }
+    if (item.to === '/') {
+      return pathname === '/' && !hash;
+    }
+    return pathname === item.to;
+  };
+
+  const handleLinkClick = (event, item) => {
+    if (item.sectionId && pathname === '/') {
+      event.preventDefault();
+      onClose();
+      setTimeout(() => {
+        document
+          .getElementById(item.sectionId)
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 60);
+      return;
+    }
+
+    if (item.to === '/' && pathname === '/' && !hash) {
+      event.preventDefault();
+      onClose();
+      setTimeout(() => {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      }, 60);
+      return;
+    }
+
+    onClose();
+  };
 
   return (
     <div
@@ -80,21 +114,26 @@ export default function MenuOverlay({ isOpen, onClose }) {
         data-lenis-prevent="true"
         aria-label="Main navigation"
       >
-        {NAV_LINKS.map((item) => (
-          <NavLink
-            key={item.to}
-            to={item.to}
-            end={item.end}
-            onClick={onClose}
-            tabIndex={isOpen ? 0 : -1}
-            className="wordmark shrink-0 leading-[1.05] transition-colors hover:text-arena-red focus:outline-none focus-visible:text-arena-red aria-[current=page]:text-arena-red"
-            style={{
-              fontSize: 'max(26px, min(11vw, -16px + 8.6svh))',
-            }}
-          >
-            {item.label}
-          </NavLink>
-        ))}
+        {NAV_LINKS.map((item) => {
+          const active = isItemActive(item);
+          return (
+            <Link
+              key={item.to}
+              to={item.to}
+              aria-current={active ? 'page' : undefined}
+              onClick={(event) => handleLinkClick(event, item)}
+              tabIndex={isOpen ? 0 : -1}
+              className={`wordmark shrink-0 leading-[1.05] transition-colors hover:text-arena-red focus:outline-none focus-visible:text-arena-red ${
+                active ? 'text-arena-red' : ''
+              }`}
+              style={{
+                fontSize: 'max(26px, min(11vw, -16px + 8.6svh))',
+              }}
+            >
+              {item.label}
+            </Link>
+          );
+        })}
       </nav>
     </div>
   );
