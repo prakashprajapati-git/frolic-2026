@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   onAuthStateChanged,
   signInWithEmailAndPassword,
@@ -106,6 +106,196 @@ function formatFeedTimestamp(item) {
   return rawTime ? `${dateStr} · ${rawTime}` : dateStr;
 }
 
+function getCricketRoster(squadsData, squadCode) {
+  const rosters = squadsData?.[squadCode]?.rosters;
+  if (!rosters || typeof rosters !== 'object') return [];
+
+  let list = [];
+  if (Array.isArray(rosters.Cricket) && rosters.Cricket.length > 0) {
+    list = rosters.Cricket;
+  } else {
+    const cricketKey = Object.keys(rosters).find((k) =>
+      k.toLowerCase().includes('cricket'),
+    );
+    if (cricketKey && Array.isArray(rosters[cricketKey])) {
+      list = rosters[cricketKey];
+    }
+  }
+
+  const seen = new Set();
+  const unique = [];
+  list.forEach((raw) => {
+    const name = String(raw || '').trim();
+    if (!name) return;
+    const key = name.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      unique.push(name);
+    }
+  });
+  return unique;
+}
+
+function CricketPlayerPicker({
+  players = [],
+  hasRoster = false,
+  value = '',
+  onChange,
+  placeholder = 'Select player...',
+  fallbackPlaceholder = 'Type player name...',
+  squadLabel = '',
+  disabled = false,
+  className = '',
+  allowClear = true,
+}) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const containerRef = useRef(null);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const handleOutside = (e) => {
+      if (containerRef.current && !containerRef.current.contains(e.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutside);
+    return () => document.removeEventListener('mousedown', handleOutside);
+  }, [open]);
+
+  const filteredPlayers = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return players;
+    return players.filter((name) => name.toLowerCase().includes(q));
+  }, [players, search]);
+
+  // If squad is NOT updated in Teams tab, allow manual typing
+  if (!hasRoster) {
+    return (
+      <input
+        type="text"
+        disabled={disabled}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={fallbackPlaceholder}
+        className={`adm-input ${className}`}
+      />
+    );
+  }
+
+  // Edge-case safeguard: squad exists in Teams tab, but every listed player was already used
+  if (players.length === 0) {
+    return (
+      <div className={className}>
+        <input
+          type="text"
+          disabled={disabled}
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+          placeholder={fallbackPlaceholder}
+          className="adm-input"
+        />
+        <p className="mt-1 text-[10px] text-[#fde68a]/75">
+          All listed {squadLabel || 'squad'} roster players are already used — type name manually.
+        </p>
+      </div>
+    );
+  }
+
+  return (
+    <div ref={containerRef} className={`relative ${className}`}>
+      <div className="flex items-center">
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => {
+            setSearch('');
+            setOpen((prev) => !prev);
+          }}
+          className="adm-input flex items-center justify-between gap-2 text-left"
+          style={{
+            borderColor: open ? '#f5b942' : undefined,
+            cursor: disabled ? 'not-allowed' : 'pointer',
+          }}
+        >
+          <span className={value ? 'truncate font-semibold text-[#fde68a]' : 'truncate text-[#fbeee0]/50'}>
+            {value || placeholder}
+          </span>
+          <span className="flex shrink-0 items-center gap-1.5">
+            <span className="rounded bg-[#f5b942]/15 px-1.5 py-0.5 font-helvetica text-[9px] font-bold uppercase tracking-wider text-[#fde68a]">
+              {players.length} {squadLabel ? `${squadLabel}` : 'left'}
+            </span>
+            <span className="text-[11px] text-[#fbeee0]/60">{open ? '▲' : '▼'}</span>
+          </span>
+        </button>
+
+        {allowClear && value && !disabled && (
+          <button
+            type="button"
+            title="Clear selection"
+            onClick={() => onChange('')}
+            className="ml-1.5 rounded border border-[#fbeee0]/20 bg-[#17110e] px-2 py-2.5 text-[11px] font-bold text-[#fbeee0]/70 hover:border-[#e0341f] hover:text-[#fca5a5]"
+          >
+            ✕
+          </button>
+        )}
+      </div>
+
+      {open && !disabled && (
+        <div className="absolute left-0 right-0 top-full z-40 mt-1 overflow-hidden rounded-md border border-[#f5b942]/70 bg-[#140d0a] shadow-2xl">
+          <div className="border-b border-[#fbeee0]/12 bg-[#1c120d] px-2.5 py-2">
+            <p className="font-helvetica text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#fde68a]">
+              {squadLabel ? `${squadLabel} Cricket Squad` : 'Cricket Squad'} · Select Player ({players.length})
+            </p>
+            {players.length > 5 && (
+              <input
+                type="text"
+                autoFocus
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Filter squad list..."
+                className="adm-input mt-1.5"
+                style={{ padding: '6px 10px', fontSize: '12px' }}
+              />
+            )}
+          </div>
+
+          <div className="max-h-52 overflow-y-auto py-1">
+            {filteredPlayers.length === 0 ? (
+              <p className="px-3 py-2.5 text-[12px] text-[#fbeee0]/55">
+                No matching player in squad roster.
+              </p>
+            ) : (
+              filteredPlayers.map((player) => {
+                const isSelected = value.toLowerCase() === player.toLowerCase();
+                return (
+                  <button
+                    key={player}
+                    type="button"
+                    onClick={() => {
+                      onChange(player);
+                      setOpen(false);
+                      setSearch('');
+                    }}
+                    className={`flex w-full items-center justify-between px-3 py-2 text-left font-helvetica text-[13px] transition-colors ${
+                      isSelected
+                        ? 'bg-[#e0341f] font-bold text-[#fbeee0]'
+                        : 'text-[#fbeee0]/90 hover:bg-[#f5b942]/18 hover:text-[#fde68a]'
+                    }`}
+                  >
+                    <span>{player}</span>
+                    {isSelected && <span className="text-[11px]">✓</span>}
+                  </button>
+                );
+              })
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Admin() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -159,7 +349,7 @@ export default function Admin() {
   const [wicketExtraType, setWicketExtraType] = useState('NONE'); // 'NONE' | 'WIDE' | 'NOBALL'
   const [wicketRuns, setWicketRuns] = useState(0);
   const [wicketRunType, setWicketRunType] = useState('bat'); // 'bat' | 'bye' | 'legbye'
-  const [wicketNextOnStrike, setWicketNextOnStrike] = useState('auto'); // 'auto' | 'new' | 'surviving'
+  const [wicketNextOnStrike, setWicketNextOnStrike] = useState('new'); // 'new' | 'surviving'
   const [newBatterName, setNewBatterName] = useState('');
 
   const [secondInnOpen, setSecondInnOpen] = useState(false);
@@ -274,6 +464,114 @@ export default function Admin() {
       ? activeNonStriker?.name || 'Non-Striker'
       : activeStriker?.name || 'Striker';
 
+  // ---- CRICKET SQUAD ROSTERS (FROM TEAMS TAB) ----
+  // 1) For New Live Match Form (1st Innings)
+  const newMatchBattingRoster = useMemo(
+    () => getCricketRoster(squadsData, newMatch.teamACode),
+    [squadsData, newMatch.teamACode],
+  );
+  const newMatchBowlingRoster = useMemo(
+    () => getCricketRoster(squadsData, newMatch.teamBCode),
+    [squadsData, newMatch.teamBCode],
+  );
+  const newMatchStrikerOptions = useMemo(
+    () =>
+      newMatchBattingRoster.filter(
+        (p) => p.toLowerCase() !== newMatch.nonStriker.trim().toLowerCase(),
+      ),
+    [newMatchBattingRoster, newMatch.nonStriker],
+  );
+  const newMatchNonStrikerOptions = useMemo(
+    () =>
+      newMatchBattingRoster.filter(
+        (p) => p.toLowerCase() !== newMatch.striker.trim().toLowerCase(),
+      ),
+    [newMatchBattingRoster, newMatch.striker],
+  );
+
+  // 2) For Active Cricket Innings (Wickets, Bowler Changes, Edit Names)
+  const activeBattingRoster = useMemo(
+    () => getCricketRoster(squadsData, activeCricketInn?.battingCode),
+    [squadsData, activeCricketInn?.battingCode],
+  );
+  const activeBowlingRoster = useMemo(
+    () => getCricketRoster(squadsData, activeCricketInn?.bowlingCode),
+    [squadsData, activeCricketInn?.bowlingCode],
+  );
+
+  const remainingBattingRoster = useMemo(() => {
+    if (!activeCricketInn || activeBattingRoster.length === 0) return [];
+    const used = new Set(
+      (activeCricketInn.batters || []).map((b) => String(b.name || '').trim().toLowerCase()),
+    );
+    return activeBattingRoster.filter((p) => !used.has(p.toLowerCase()));
+  }, [activeCricketInn, activeBattingRoster]);
+
+  const remainingBowlingRoster = useMemo(() => {
+    if (!activeCricketInn || activeBowlingRoster.length === 0) return [];
+    const bowled = new Set(
+      (activeCricketInn.bowlers || []).map((bw) => String(bw.name || '').trim().toLowerCase()),
+    );
+    return activeBowlingRoster.filter((p) => !bowled.has(p.toLowerCase()));
+  }, [activeCricketInn, activeBowlingRoster]);
+
+  // Edit-names options (allow keeping current player or switching to any unused squad member)
+  const editStrikerOptions = useMemo(() => {
+    if (!activeCricketInn || activeBattingRoster.length === 0) return [];
+    const otherBatters = new Set(
+      (activeCricketInn.batters || [])
+        .filter((_, idx) => idx !== activeCricketInn.strikerIdx)
+        .map((b) => String(b.name || '').trim().toLowerCase()),
+    );
+    if (nonStrikerInput.trim()) otherBatters.add(nonStrikerInput.trim().toLowerCase());
+    return activeBattingRoster.filter((p) => !otherBatters.has(p.toLowerCase()));
+  }, [activeCricketInn, activeBattingRoster, nonStrikerInput]);
+
+  const editNonStrikerOptions = useMemo(() => {
+    if (!activeCricketInn || activeBattingRoster.length === 0) return [];
+    const otherBatters = new Set(
+      (activeCricketInn.batters || [])
+        .filter((_, idx) => idx !== activeCricketInn.nonStrikerIdx)
+        .map((b) => String(b.name || '').trim().toLowerCase()),
+    );
+    if (strikerInput.trim()) otherBatters.add(strikerInput.trim().toLowerCase());
+    return activeBattingRoster.filter((p) => !otherBatters.has(p.toLowerCase()));
+  }, [activeCricketInn, activeBattingRoster, strikerInput]);
+
+  const editBowlerOptions = useMemo(() => {
+    if (!activeCricketInn || activeBowlingRoster.length === 0) return [];
+    const otherBowlers = new Set(
+      (activeCricketInn.bowlers || [])
+        .filter((_, idx) => idx !== activeCricketInn.currentBowlerIdx)
+        .map((bw) => String(bw.name || '').trim().toLowerCase()),
+    );
+    return activeBowlingRoster.filter((p) => !otherBowlers.has(p.toLowerCase()));
+  }, [activeCricketInn, activeBowlingRoster]);
+
+  // 3) For 2nd Innings Opening Players Form
+  const inn2BattingRoster = useMemo(
+    () => getCricketRoster(squadsData, activeMatch?.teamB?.code),
+    [squadsData, activeMatch?.teamB?.code],
+  );
+  const inn2BowlingRoster = useMemo(
+    () => getCricketRoster(squadsData, activeMatch?.teamA?.code),
+    [squadsData, activeMatch?.teamA?.code],
+  );
+  const inn2StrikerOptions = useMemo(
+    () =>
+      inn2BattingRoster.filter(
+        (p) => p.toLowerCase() !== inn2NonStriker.trim().toLowerCase(),
+      ),
+    [inn2BattingRoster, inn2NonStriker],
+  );
+  const inn2NonStrikerOptions = useMemo(
+    () =>
+      inn2BattingRoster.filter(
+        (p) => p.toLowerCase() !== inn2Striker.trim().toLowerCase(),
+      ),
+    [inn2BattingRoster, inn2Striker],
+  );
+
   const isCricketInningsComplete = useMemo(() => {
     if (!activeCricketInn || !activeMatch?._cricket) return false;
     const { maxOvers, currentInningsIdx, inningsState } = activeMatch._cricket;
@@ -293,12 +591,14 @@ export default function Admin() {
   const isMidOver = ballsInCurrentOver > 0 && !isCricketInningsComplete && !isMatchFT;
   const activeBowlerNbCount = activeBowler?.nb || 0;
 
+  // Non-striker can ONLY be Run Out; No-Ball & Free Hit only allow Run Out; Wide allows Stumped/Run Out
   const allowedDismissalTypes = useMemo(() => {
+    if (wicketSide === 'nonStriker') return ['Run Out'];
     if (wicketExtraType === 'NOBALL') return ['Run Out'];
     if (wicketExtraType === 'WIDE') return ['Stumped', 'Run Out'];
     if (isFreeHitActive) return ['Run Out'];
     return DISMISSAL_TYPES;
-  }, [wicketExtraType, isFreeHitActive]);
+  }, [wicketSide, wicketExtraType, isFreeHitActive]);
 
   // Keep rename inputs 100% synced whenever striker, non-striker, bowler, or match changes
   useEffect(() => {
@@ -328,7 +628,7 @@ export default function Admin() {
     setWicketExtraType('NONE');
     setWicketRuns(0);
     setWicketRunType('bat');
-    setWicketNextOnStrike('auto');
+    setWicketNextOnStrike('new');
     if (activeMatch?.teamA?.code) {
       setBballScorerSquad(activeMatch.teamA.code);
     }
@@ -465,15 +765,30 @@ export default function Admin() {
     setWicketExtraType('NONE');
     setWicketRuns(0);
     setWicketRunType('bat');
-    setWicketNextOnStrike('auto');
     setWicketSide('striker');
     setWicketType(isFreeHitActive ? 'Run Out' : 'Bowled');
+    setWicketNextOnStrike('new');
     setNewBatterName('');
     setWicketModalOpen(true);
   };
 
+  const handleSelectWicketSide = (side) => {
+    setWicketSide(side);
+    if (side === 'nonStriker') {
+      // A non-striker can only get out via Run Out
+      setWicketType('Run Out');
+      setWicketNextOnStrike('surviving');
+    } else {
+      setWicketNextOnStrike('new');
+    }
+  };
+
   const handleSelectWicketExtraType = (nextExtra) => {
     setWicketExtraType(nextExtra);
+    if (wicketSide === 'nonStriker') {
+      setWicketType('Run Out');
+      return;
+    }
     if (nextExtra === 'NOBALL') {
       setWicketType('Run Out');
     } else if (nextExtra === 'WIDE') {
@@ -488,6 +803,17 @@ export default function Admin() {
 
   const handleConfirmWicket = (e) => {
     e.preventDefault();
+    if (
+      activeCricketInn &&
+      activeCricketInn.wickets < 9 &&
+      activeBattingRoster.length > 0 &&
+      remainingBattingRoster.length > 0 &&
+      !newBatterName.trim()
+    ) {
+      showToast('Select the incoming batter from the squad list');
+      return;
+    }
+
     const safeDismissal = allowedDismissalTypes.includes(wicketType)
       ? wicketType
       : allowedDismissalTypes[0];
@@ -519,7 +845,7 @@ export default function Admin() {
     setWicketExtraType('NONE');
     setWicketRuns(0);
     setWicketRunType('bat');
-    setWicketNextOnStrike('auto');
+    setWicketNextOnStrike('new');
   };
 
   const handleRecordExtra = (payload, toastMsg) => {
@@ -530,7 +856,10 @@ export default function Admin() {
 
   const handleAddNewBowler = (e) => {
     e.preventDefault();
-    if (!newBowlerName.trim()) return;
+    if (!newBowlerName.trim()) {
+      showToast('Select or enter a bowler name');
+      return;
+    }
     updateActiveMatch(
       (m) => selectCricketBowler(m, { newBowlerName }),
       `${newBowlerName.trim()} bowling now ✓`,
@@ -1255,46 +1584,58 @@ export default function Admin() {
                               {activeBowlerNbCount >= 2 && !isCricketInningsComplete && !isMatchFT && (
                                 <div className="rounded border border-[#e0341f]/60 bg-[#24100d] px-3.5 py-2.5 text-[12px] text-[#fca5a5]">
                                   <strong>⚠ {activeBowler?.name} has bowled {activeBowlerNbCount} No-Balls.</strong>{' '}
-                                  If removed from the attack by the umpire, select or add a replacement bowler in{' '}
+                                  If removed from the attack by the umpire, select a replacement bowler in{' '}
                                   <strong>Bowler History</strong> below — the remaining{' '}
                                   <strong>{ballsLeftInOver} {ballsLeftInOver === 1 ? 'ball' : 'balls'}</strong> of this over will continue cleanly.
                                 </div>
                               )}
 
-                              {/* Inline Rename Panel (Always synced to current striker/non-striker/bowler) */}
+                              {/* Inline Rename / Squad Reassign Panel */}
                               {editNamesOpen && (
                                 <div className="grid grid-cols-1 gap-3 rounded border border-[#f5b942]/40 bg-[#1a130b] p-4 sm:grid-cols-3">
                                   <div>
                                     <label className="mb-1 block text-[10px] font-bold uppercase text-[#fde68a]">
-                                      Striker Name *
+                                      Striker ({activeCricketInn.battingCode}) *
                                     </label>
-                                    <input
-                                      type="text"
+                                    <CricketPlayerPicker
+                                      hasRoster={activeBattingRoster.length > 0}
+                                      players={editStrikerOptions}
                                       value={strikerInput}
-                                      onChange={(e) => setStrikerInput(e.target.value)}
-                                      className="adm-input"
+                                      onChange={setStrikerInput}
+                                      placeholder={`Select ${activeCricketInn.battingCode} Striker`}
+                                      fallbackPlaceholder="Striker name"
+                                      squadLabel={activeCricketInn.battingCode}
+                                      allowClear={false}
                                     />
                                   </div>
                                   <div>
                                     <label className="mb-1 block text-[10px] font-bold uppercase text-[#fbeee0]/70">
-                                      Non-Striker Name
+                                      Non-Striker ({activeCricketInn.battingCode})
                                     </label>
-                                    <input
-                                      type="text"
+                                    <CricketPlayerPicker
+                                      hasRoster={activeBattingRoster.length > 0}
+                                      players={editNonStrikerOptions}
                                       value={nonStrikerInput}
-                                      onChange={(e) => setNonStrikerInput(e.target.value)}
-                                      className="adm-input"
+                                      onChange={setNonStrikerInput}
+                                      placeholder={`Select ${activeCricketInn.battingCode} Non-Striker`}
+                                      fallbackPlaceholder="Non-striker name"
+                                      squadLabel={activeCricketInn.battingCode}
+                                      allowClear={false}
                                     />
                                   </div>
                                   <div>
                                     <label className="mb-1 block text-[10px] font-bold uppercase text-[#fbeee0]/70">
-                                      Current Bowler Name
+                                      Current Bowler ({activeCricketInn.bowlingCode})
                                     </label>
-                                    <input
-                                      type="text"
+                                    <CricketPlayerPicker
+                                      hasRoster={activeBowlingRoster.length > 0}
+                                      players={editBowlerOptions}
                                       value={bowlerInput}
-                                      onChange={(e) => setBowlerInput(e.target.value)}
-                                      className="adm-input"
+                                      onChange={setBowlerInput}
+                                      placeholder={`Select ${activeCricketInn.bowlingCode} Bowler`}
+                                      fallbackPlaceholder="Current bowler name"
+                                      squadLabel={activeCricketInn.bowlingCode}
+                                      allowClear={false}
                                     />
                                   </div>
                                   <div className="flex gap-2 sm:col-span-3">
@@ -1352,7 +1693,7 @@ export default function Admin() {
                                       ● OVER {Math.floor(activeCricketInn.legalBalls / 6)} COMPLETE — STRIKE SWAPPED
                                     </p>
                                     <p className="mt-1 text-[13px] text-[#fbeee0]/85">
-                                      Select a bowler from history or enter a new bowler to start the next over:
+                                      Select a bowler from history or pick a new bowler from {activeCricketInn.bowlingCode} to start the next over:
                                     </p>
                                   </div>
 
@@ -1384,16 +1725,19 @@ export default function Admin() {
                                     })}
                                   </div>
 
-                                  <form onSubmit={handleAddNewBowler} className="flex flex-wrap gap-2">
-                                    <input
-                                      type="text"
+                                  <form onSubmit={handleAddNewBowler} className="flex flex-wrap items-start gap-2">
+                                    <CricketPlayerPicker
+                                      hasRoster={activeBowlingRoster.length > 0}
+                                      players={remainingBowlingRoster}
                                       value={newBowlerName}
-                                      onChange={(e) => setNewBowlerName(e.target.value)}
-                                      placeholder="Or type new bowler name..."
-                                      className="adm-input max-w-[260px]"
+                                      onChange={setNewBowlerName}
+                                      placeholder={`Select new ${activeCricketInn.bowlingCode} bowler...`}
+                                      fallbackPlaceholder="Or type new bowler name..."
+                                      squadLabel={activeCricketInn.bowlingCode}
+                                      className="w-full max-w-[290px]"
                                     />
-                                    <button type="submit" className="adm-btn adm-btn-gold">
-                                      + Start Over With New Bowler
+                                    <button type="submit" disabled={busy} className="adm-btn adm-btn-gold">
+                                      + Start Over With Bowler
                                     </button>
                                   </form>
                                 </div>
@@ -1592,7 +1936,7 @@ export default function Admin() {
                                 </div>
                               )}
 
-                              {/* WICKET MODAL / INLINE PANEL (WITH RUN OUT COMPLETED RUNS & NEXT STRIKER) */}
+                              {/* WICKET MODAL / INLINE PANEL (NON-STRIKER LOCKED TO RUN OUT + 2-OPTION NEXT STRIKER + ROSTER PICKER) */}
                               {wicketModalOpen && !padDisabled && (
                                 <form
                                   onSubmit={handleConfirmWicket}
@@ -1637,14 +1981,14 @@ export default function Admin() {
                                     <div className="flex flex-wrap gap-2">
                                       <button
                                         type="button"
-                                        onClick={() => setWicketSide('striker')}
+                                        onClick={() => handleSelectWicketSide('striker')}
                                         className={`adm-tab ${wicketSide === 'striker' ? 'adm-tab-active' : ''}`}
                                       >
                                         Striker: {activeStriker?.name}
                                       </button>
                                       <button
                                         type="button"
-                                        onClick={() => setWicketSide('nonStriker')}
+                                        onClick={() => handleSelectWicketSide('nonStriker')}
                                         className={`adm-tab ${wicketSide === 'nonStriker' ? 'adm-tab-active' : ''}`}
                                       >
                                         Non-Striker: {activeNonStriker?.name}
@@ -1655,6 +1999,7 @@ export default function Admin() {
                                   <div>
                                     <label className="mb-1.5 block text-[11px] uppercase text-[#fbeee0]/70">
                                       Dismissal Type
+                                      {wicketSide === 'nonStriker' ? ' (Non-Striker: Run Out Only)' : ''}
                                     </label>
                                     <div className="flex flex-wrap gap-2">
                                       {DISMISSAL_TYPES.map((dt) => {
@@ -1668,7 +2013,6 @@ export default function Admin() {
                                               setWicketType(dt);
                                               if (dt !== 'Run Out' && wicketExtraType === 'NONE') {
                                                 setWicketRuns(0);
-                                                setWicketNextOnStrike('auto');
                                               }
                                             }}
                                             className={`adm-tab ${wicketType === dt ? 'adm-tab-active' : ''}`}
@@ -1741,17 +2085,9 @@ export default function Admin() {
                                           <div className="flex flex-wrap gap-2">
                                             <button
                                               type="button"
-                                              onClick={() => setWicketNextOnStrike('auto')}
-                                              className={`adm-tab ${wicketNextOnStrike === 'auto' ? 'adm-tab-active' : ''}`}
-                                              style={{ padding: '6px 10px' }}
-                                            >
-                                              Auto
-                                            </button>
-                                            <button
-                                              type="button"
                                               onClick={() => setWicketNextOnStrike('new')}
                                               className={`adm-tab ${wicketNextOnStrike === 'new' ? 'adm-tab-active' : ''}`}
-                                              style={{ padding: '6px 10px' }}
+                                              style={{ padding: '6px 12px' }}
                                             >
                                               New Batter
                                             </button>
@@ -1759,7 +2095,7 @@ export default function Admin() {
                                               type="button"
                                               onClick={() => setWicketNextOnStrike('surviving')}
                                               className={`adm-tab ${wicketNextOnStrike === 'surviving' ? 'adm-tab-active' : ''}`}
-                                              style={{ padding: '6px 10px' }}
+                                              style={{ padding: '6px 12px' }}
                                             >
                                               {survivingBatterName}
                                             </button>
@@ -1772,15 +2108,16 @@ export default function Admin() {
                                   {activeCricketInn.wickets < 9 && (
                                     <div>
                                       <label className="mb-1.5 block text-[11px] font-bold uppercase text-[#fde68a]">
-                                        New Batter Name
+                                        Incoming Batter ({activeCricketInn.battingCode})
                                       </label>
-                                      <input
-                                        type="text"
-                                        autoFocus
+                                      <CricketPlayerPicker
+                                        hasRoster={activeBattingRoster.length > 0}
+                                        players={remainingBattingRoster}
                                         value={newBatterName}
-                                        onChange={(e) => setNewBatterName(e.target.value)}
-                                        placeholder="Type incoming batter's name"
-                                        className="adm-input"
+                                        onChange={setNewBatterName}
+                                        placeholder={`Select next ${activeCricketInn.battingCode} batter from squad...`}
+                                        fallbackPlaceholder="Type incoming batter's name"
+                                        squadLabel={activeCricketInn.battingCode}
                                       />
                                     </div>
                                   )}
@@ -1843,26 +2180,32 @@ export default function Admin() {
                                     // 2ND INNINGS OPENING PLAYERS ({activeMatch.teamB.code} BATTING)
                                   </p>
                                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-                                    <input
-                                      type="text"
+                                    <CricketPlayerPicker
+                                      hasRoster={inn2BattingRoster.length > 0}
+                                      players={inn2StrikerOptions}
                                       value={inn2Striker}
-                                      onChange={(e) => setInn2Striker(e.target.value)}
-                                      placeholder={`${activeMatch.teamB.code} Striker`}
-                                      className="adm-input"
+                                      onChange={setInn2Striker}
+                                      placeholder={`Select ${activeMatch.teamB.code} Striker`}
+                                      fallbackPlaceholder={`${activeMatch.teamB.code} Striker`}
+                                      squadLabel={activeMatch.teamB.code}
                                     />
-                                    <input
-                                      type="text"
+                                    <CricketPlayerPicker
+                                      hasRoster={inn2BattingRoster.length > 0}
+                                      players={inn2NonStrikerOptions}
                                       value={inn2NonStriker}
-                                      onChange={(e) => setInn2NonStriker(e.target.value)}
-                                      placeholder={`${activeMatch.teamB.code} Non-Striker`}
-                                      className="adm-input"
+                                      onChange={setInn2NonStriker}
+                                      placeholder={`Select ${activeMatch.teamB.code} Non-Striker`}
+                                      fallbackPlaceholder={`${activeMatch.teamB.code} Non-Striker`}
+                                      squadLabel={activeMatch.teamB.code}
                                     />
-                                    <input
-                                      type="text"
+                                    <CricketPlayerPicker
+                                      hasRoster={inn2BowlingRoster.length > 0}
+                                      players={inn2BowlingRoster}
                                       value={inn2Bowler}
-                                      onChange={(e) => setInn2Bowler(e.target.value)}
-                                      placeholder={`${activeMatch.teamA.code} Opening Bowler`}
-                                      className="adm-input"
+                                      onChange={setInn2Bowler}
+                                      placeholder={`Select ${activeMatch.teamA.code} Bowler`}
+                                      fallbackPlaceholder={`${activeMatch.teamA.code} Opening Bowler`}
+                                      squadLabel={activeMatch.teamA.code}
                                     />
                                   </div>
                                   <div className="flex gap-2">
@@ -2078,13 +2421,16 @@ export default function Admin() {
                                 </div>
 
                                 {!activeCricketInn.needsNewBowler && !isMatchFT && (
-                                  <form onSubmit={handleAddNewBowler} className="flex flex-wrap gap-2 pt-1">
-                                    <input
-                                      type="text"
+                                  <form onSubmit={handleAddNewBowler} className="flex flex-wrap items-start gap-2 pt-1">
+                                    <CricketPlayerPicker
+                                      hasRoster={activeBowlingRoster.length > 0}
+                                      players={remainingBowlingRoster}
                                       value={newBowlerName}
-                                      onChange={(e) => setNewBowlerName(e.target.value)}
-                                      placeholder="Add or replace bowler mid-over..."
-                                      className="adm-input max-w-[260px]"
+                                      onChange={setNewBowlerName}
+                                      placeholder={`Select ${activeCricketInn.bowlingCode} replacement bowler...`}
+                                      fallbackPlaceholder="Add or replace bowler mid-over..."
+                                      squadLabel={activeCricketInn.bowlingCode}
+                                      className="w-full max-w-[290px]"
                                     />
                                     <button type="submit" disabled={busy} className="adm-btn">
                                       + Add &amp; Switch Bowler
@@ -2202,7 +2548,6 @@ export default function Admin() {
                           {/* ---- BASKETBALL SCORER ---- */}
                           {activeMatch.sport === 'Basketball' && activeMatch.basketball && (
                             <div className="space-y-4">
-                              {/* Quarter Switcher */}
                               <div className="flex flex-wrap gap-2">
                                 {activeMatch.basketball.quarters.map((q, idx) => (
                                   <button
@@ -2216,7 +2561,6 @@ export default function Admin() {
                                 ))}
                               </div>
 
-                              {/* Live Quarter Clock Selector */}
                               {!isMatchFT && (
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="font-helvetica text-[10px] font-bold uppercase tracking-[0.12em] text-[#fbeee0]/55">
@@ -2246,7 +2590,6 @@ export default function Admin() {
                                 </div>
                               )}
 
-                              {/* Quarter Scoring Pad */}
                               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 {['A', 'B'].map((side) => {
                                   const code =
@@ -2282,7 +2625,7 @@ export default function Admin() {
                                 })}
                               </div>
 
-                              {/* Top Scorers Add / Update + Edit / Remove List (always editable even at FT) */}
+                              {/* Top Scorers Add / Update + Edit / Remove List */}
                               <div className="space-y-3 border-t border-[#fbeee0]/12 pt-4">
                                 <p className="font-helvetica text-[10px] font-bold uppercase tracking-[0.14em] text-[#e0341f]">
                                   // TOP SCORERS — ADD, ADJUST OR REMOVE
@@ -2537,16 +2880,22 @@ export default function Admin() {
                         value={newMatch.teamACode}
                         onChange={(e) => {
                           const nextA = e.target.value;
-                          setNewMatch((prev) => ({
-                            ...prev,
-                            teamACode: nextA,
-                            teamBCode:
+                          setNewMatch((prev) => {
+                            const nextB =
                               prev.teamBCode === nextA
                                 ? prev.teamACode !== nextA
                                   ? prev.teamACode
                                   : SQUAD_CODES.find((c) => c !== nextA) || ''
-                                : prev.teamBCode,
-                          }));
+                                : prev.teamBCode;
+                            return {
+                              ...prev,
+                              teamACode: nextA,
+                              teamBCode: nextB,
+                              striker: '',
+                              nonStriker: '',
+                              bowler: nextB !== prev.teamBCode ? '' : prev.bowler,
+                            };
+                          });
                         }}
                         className="adm-input"
                       >
@@ -2559,7 +2908,13 @@ export default function Admin() {
                       </label>
                       <select
                         value={newMatch.teamBCode}
-                        onChange={(e) => setNewMatch({ ...newMatch, teamBCode: e.target.value })}
+                        onChange={(e) =>
+                          setNewMatch((prev) => ({
+                            ...prev,
+                            teamBCode: e.target.value,
+                            bowler: '',
+                          }))
+                        }
                         className="adm-input"
                       >
                         {liveTeamBOptions.map((c) => <option key={c} value={c}>{c}</option>)}
@@ -2615,28 +2970,37 @@ export default function Admin() {
 
                       <div className="space-y-2 border-t border-[#fbeee0]/10 pt-2">
                         <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#fde68a]">
-                          Opening Players (Optional)
+                          Opening Players{' '}
+                          {newMatchBattingRoster.length > 0 || newMatchBowlingRoster.length > 0
+                            ? '(From Squad Roster)'
+                            : '(Optional)'}
                         </p>
-                        <input
-                          type="text"
+                        <CricketPlayerPicker
+                          hasRoster={newMatchBattingRoster.length > 0}
+                          players={newMatchStrikerOptions}
                           value={newMatch.striker}
-                          onChange={(e) => setNewMatch({ ...newMatch, striker: e.target.value })}
-                          placeholder={`${newMatch.teamACode} Striker Name`}
-                          className="adm-input"
+                          onChange={(val) => setNewMatch((prev) => ({ ...prev, striker: val }))}
+                          placeholder={`Select ${newMatch.teamACode} Striker`}
+                          fallbackPlaceholder={`${newMatch.teamACode} Striker Name`}
+                          squadLabel={newMatch.teamACode}
                         />
-                        <input
-                          type="text"
+                        <CricketPlayerPicker
+                          hasRoster={newMatchBattingRoster.length > 0}
+                          players={newMatchNonStrikerOptions}
                           value={newMatch.nonStriker}
-                          onChange={(e) => setNewMatch({ ...newMatch, nonStriker: e.target.value })}
-                          placeholder={`${newMatch.teamACode} Non-Striker Name`}
-                          className="adm-input"
+                          onChange={(val) => setNewMatch((prev) => ({ ...prev, nonStriker: val }))}
+                          placeholder={`Select ${newMatch.teamACode} Non-Striker`}
+                          fallbackPlaceholder={`${newMatch.teamACode} Non-Striker Name`}
+                          squadLabel={newMatch.teamACode}
                         />
-                        <input
-                          type="text"
+                        <CricketPlayerPicker
+                          hasRoster={newMatchBowlingRoster.length > 0}
+                          players={newMatchBowlingRoster}
                           value={newMatch.bowler}
-                          onChange={(e) => setNewMatch({ ...newMatch, bowler: e.target.value })}
-                          placeholder={`${newMatch.teamBCode} Opening Bowler Name`}
-                          className="adm-input"
+                          onChange={(val) => setNewMatch((prev) => ({ ...prev, bowler: val }))}
+                          placeholder={`Select ${newMatch.teamBCode} Opening Bowler`}
+                          fallbackPlaceholder={`${newMatch.teamBCode} Opening Bowler Name`}
+                          squadLabel={newMatch.teamBCode}
                         />
                       </div>
                     </>
