@@ -86,7 +86,7 @@ export function syncCricketView(match) {
       : '0.00';
 
   let rrr = '';
-  let isMatchOrInningsDone = false;
+  let isMatchOrInningsDone = match.status === 'FT';
   let autoStatusNote = `${activeInn.battingCode} ${activeInn.runs}/${activeInn.wickets} (${formatOvers(activeInn.legalBalls)} / ${maxOvers} ov)`;
 
   if (currentInningsIdx === 1 && inn2) {
@@ -219,9 +219,11 @@ export function createMatch({
   nonStriker = '',
   bowler = '',
 }) {
-  const id = `${sport.toLowerCase()}-${Date.now()}`;
+  const now = Date.now();
+  const id = `${sport.toLowerCase()}-${now}`;
   const base = {
     id,
+    createdAt: now,
     sport,
     division,
     round,
@@ -302,10 +304,12 @@ export function applyCricketBall(
     type,
     runs = 0,
     nbRunType = 'bat', // 'bat' | 'bye' | 'legbye'
+    runOutRunType = 'bat', // 'bat' | 'bye' | 'legbye' (for completed runs on a Run Out)
     extraType = 'NONE', // For WICKET off extra: 'NONE' | 'WIDE' | 'NOBALL'
     nextBatterName = '',
     dismissedSide = 'striker',
     dismissalType = 'Bowled',
+    nextOnStrike = 'auto', // 'auto' | 'new' | 'surviving' (explicit next striker on Run Out)
   },
 ) {
   const prevEngine = match._cricket;
@@ -345,6 +349,7 @@ export function applyCricketBall(
       ? 'Dot ball (0)'
       : `${extraRuns} ${extraRuns === 1 ? 'run' : 'runs'} (+${extraRuns})`;
   let isLegal = true;
+  let explicitStrikeApplied = false;
 
   if (type === 'WIDE') {
     // Wide (+ optional bye/overthrow runs): NOT legal, NOT batter runs, Free Hit stays active
@@ -376,7 +381,6 @@ export function applyCricketBall(
     inn.freeHit = true;
 
     if (nbRunType === 'bye' || nbRunType === 'legbye') {
-      // Only the 1-run NB penalty is charged to the bowler; extra runs go to Byes/Leg-Byes
       bowler.r += 1;
       if (nbRunType === 'bye') {
         inn.extras.b += extraRuns;
@@ -391,7 +395,6 @@ export function applyCricketBall(
           ? `NO BALL + ${extraRuns} ${label}${extraRuns === 1 ? '' : 's'} (+${totalNb}) · FREE HIT NEXT`
           : 'NO BALL (+1) · FREE HIT NEXT';
     } else {
-      // Off the bat: batter gets runs + boundary credit, bowler gets 1 + runs
       striker.r += extraRuns;
       if (extraRuns === 4) striker.fours += 1;
       if (extraRuns === 6) striker.sixes += 1;
@@ -429,8 +432,19 @@ export function applyCricketBall(
   } else if (type === 'WICKET') {
     const outIdx =
       dismissedSide === 'nonStriker' ? inn.nonStrikerIdx : inn.strikerIdx;
+    const survivingIdx =
+      dismissedSide === 'nonStriker' ? inn.strikerIdx : inn.nonStrikerIdx;
     const outBatter = inn.batters[outIdx];
     const isRunOut = dismissalType === 'Run Out';
+
+    const runTypeSuffix =
+      runOutRunType === 'bye' ? 'b' : runOutRunType === 'legbye' ? 'lb' : '';
+    const runTypeLabel =
+      runOutRunType === 'bye'
+        ? extraRuns === 1 ? 'bye' : 'byes'
+        : runOutRunType === 'legbye'
+          ? extraRuns === 1 ? 'leg bye' : 'leg byes'
+          : extraRuns === 1 ? 'run' : 'runs';
 
     if (extraType === 'WIDE') {
       // Stumped or Run Out off a Wide (not a legal ball; Free Hit continues)
@@ -452,10 +466,17 @@ export function applyCricketBall(
       inn.extras.nb += 1;
       bowler.nb += 1;
       striker.b += 1;
-      striker.r += extraRuns;
-      bowler.r += totalNb;
       inn.freeHit = true;
-      ballBadge = extraRuns > 0 ? `NB+${extraRuns}+W` : 'NB+W';
+
+      if (runOutRunType === 'bye' || runOutRunType === 'legbye') {
+        bowler.r += 1;
+        if (runOutRunType === 'bye') inn.extras.b += extraRuns;
+        else inn.extras.lb += extraRuns;
+      } else {
+        striker.r += extraRuns;
+        bowler.r += totalNb;
+      }
+      ballBadge = extraRuns > 0 ? `NB+${extraRuns}${runTypeSuffix}+W` : 'NB+W';
     } else {
       // Legal delivery Wicket (clears Free Hit)
       isLegal = true;
@@ -463,15 +484,22 @@ export function applyCricketBall(
       striker.b += 1;
       bowler.balls += 1;
       inn.freeHit = false;
+
       if (extraRuns > 0) {
         inn.runs += extraRuns;
-        striker.r += extraRuns;
-        bowler.r += extraRuns;
+        if (runOutRunType === 'bye') {
+          inn.extras.b += extraRuns;
+        } else if (runOutRunType === 'legbye') {
+          inn.extras.lb += extraRuns;
+        } else {
+          striker.r += extraRuns;
+          bowler.r += extraRuns;
+        }
       }
       if (!isRunOut) {
         bowler.w += 1;
       }
-      ballBadge = extraRuns > 0 ? `${extraRuns}+W` : 'W';
+      ballBadge = extraRuns > 0 ? `${extraRuns}${runTypeSuffix}+W` : 'W';
     }
 
     inn.wickets += 1;
@@ -487,7 +515,11 @@ export function applyCricketBall(
     outBatter.out = true;
     outBatter.status = statusMap[dismissalType] || `b ${bowler.name}`;
 
-    commentaryDetail = `WICKET (${dismissalType})! ${outBatter.name} departs`;
+    const runsNote =
+      extraRuns > 0
+        ? ` (+${extraRuns} ${extraType === 'WIDE' ? 'wide extra' : runTypeLabel} completed)`
+        : '';
+    commentaryDetail = `WICKET (${dismissalType})${runsNote}! ${outBatter.name} departs`;
     if (extraType === 'NOBALL') commentaryDetail += ' · FREE HIT NEXT';
     else if (extraType === 'WIDE' && wasFreeHit) commentaryDetail += ' · FREE HIT CONTINUES';
 
@@ -510,7 +542,17 @@ export function applyCricketBall(
         status: 'not out',
       });
       const newIdx = inn.batters.length - 1;
-      if (dismissedSide === 'nonStriker') {
+
+      if (isRunOut && (nextOnStrike === 'new' || nextOnStrike === 'surviving')) {
+        explicitStrikeApplied = true;
+        if (nextOnStrike === 'new') {
+          inn.strikerIdx = newIdx;
+          inn.nonStrikerIdx = survivingIdx;
+        } else {
+          inn.strikerIdx = survivingIdx;
+          inn.nonStrikerIdx = newIdx;
+        }
+      } else if (dismissedSide === 'nonStriker') {
         inn.nonStrikerIdx = newIdx;
       } else {
         inn.strikerIdx = newIdx;
@@ -540,8 +582,8 @@ export function applyCricketBall(
     inn.freeHit = false;
   }
 
-  // Auto strike swap on odd runs (1, 3, 5) — applies to legal runs, NB runs, Wide extra runs, Byes/Leg-Byes
-  if (extraRuns % 2 === 1) {
+  // Auto strike swap on odd runs (unless scorer explicitly chose next striker on Run Out)
+  if (!explicitStrikeApplied && extraRuns % 2 === 1) {
     const tmp = inn.strikerIdx;
     inn.strikerIdx = inn.nonStrikerIdx;
     inn.nonStrikerIdx = tmp;
@@ -560,9 +602,11 @@ export function applyCricketBall(
 
   // Auto strike swap + prompt for next bowler at end of every 6-legal-ball over
   if (isLegal && inn.legalBalls > 0 && inn.legalBalls % 6 === 0) {
-    const tmp = inn.strikerIdx;
-    inn.strikerIdx = inn.nonStrikerIdx;
-    inn.nonStrikerIdx = tmp;
+    if (!explicitStrikeApplied) {
+      const tmp = inn.strikerIdx;
+      inn.strikerIdx = inn.nonStrikerIdx;
+      inn.nonStrikerIdx = tmp;
+    }
 
     if (!isInningsOver) {
       inn.lastOverBowlerIdx = inn.currentBowlerIdx;
@@ -740,6 +784,12 @@ export function removeFootballGoal(match, index) {
   };
 }
 
+function buildResultSummary(teamACode, scoreA, teamBCode, scoreB, drawWord = 'Tied') {
+  if (scoreA > scoreB) return `Full Time · ${teamACode} won ${scoreA}–${scoreB}`;
+  if (scoreB > scoreA) return `Full Time · ${teamBCode} won ${scoreB}–${scoreA}`;
+  return `Full Time · Match ${drawWord} ${scoreA}–${scoreB}`;
+}
+
 export function updateBasketballQuarter(match, { quarterIndex, side, delta }) {
   const quarters = (match.basketball?.quarters || []).map((q, idx) => {
     if (idx !== quarterIndex) return q;
@@ -751,13 +801,91 @@ export function updateBasketballQuarter(match, { quarterIndex, side, delta }) {
   });
   const totalA = quarters.reduce((sum, q) => sum + q.a, 0);
   const totalB = quarters.reduce((sum, q) => sum + q.b, 0);
+  const activeQuarterLabel = quarters[quarterIndex]?.q || 'Q1';
+  const isFT = match.status === 'FT';
+  const nextClock = isFT ? 'Full Time' : `${activeQuarterLabel} · Live`;
+  const nextStatusNote = isFT
+    ? buildResultSummary(match.teamA.code, totalA, match.teamB.code, totalB, 'Tied')
+    : nextClock;
+
   return {
     ...match,
+    statusNote: nextStatusNote,
     teamA: { ...match.teamA, score: String(totalA) },
     teamB: { ...match.teamB, score: String(totalB) },
     basketball: {
       ...match.basketball,
+      quarterClock: nextClock,
       quarters,
+    },
+  };
+}
+
+export function setBasketballQuarterClock(match, quarterClock) {
+  if (!match.basketball) return match;
+  return {
+    ...match,
+    statusNote: quarterClock,
+    basketball: {
+      ...match.basketball,
+      quarterClock,
+    },
+  };
+}
+
+export function upsertBasketballScorer(match, { name, squad, pts }) {
+  if (!match.basketball) return match;
+  const cleanName = name.trim();
+  const numericPts = Math.max(0, Number(pts) || 0);
+  if (!cleanName) return match;
+
+  const existing = [...(match.basketball.scorers || [])];
+  const foundIdx = existing.findIndex(
+    (s) => s.name.toLowerCase() === cleanName.toLowerCase() && s.squad === squad,
+  );
+
+  if (foundIdx >= 0) {
+    existing[foundIdx] = { ...existing[foundIdx], name: cleanName, pts: numericPts };
+  } else {
+    existing.push({ name: cleanName, squad, pts: numericPts });
+  }
+
+  existing.sort((a, b) => b.pts - a.pts);
+
+  return {
+    ...match,
+    basketball: {
+      ...match.basketball,
+      scorers: existing,
+    },
+  };
+}
+
+export function adjustBasketballScorer(match, { index, delta }) {
+  if (!match.basketball) return match;
+  const next = (match.basketball.scorers || [])
+    .map((s, idx) =>
+      idx === index ? { ...s, pts: Math.max(0, (Number(s.pts) || 0) + delta) } : s,
+    )
+    .sort((a, b) => b.pts - a.pts);
+
+  return {
+    ...match,
+    basketball: {
+      ...match.basketball,
+      scorers: next,
+    },
+  };
+}
+
+export function removeBasketballScorer(match, index) {
+  if (!match.basketball) return match;
+  const next = (match.basketball.scorers || []).filter((_, idx) => idx !== index);
+  return {
+    ...match,
+    basketball: {
+      ...match.basketball,
+      scorers: next,
     },
   };
 }
@@ -792,9 +920,80 @@ export function updateVolleyballSet(match, { setIndex, side, delta }) {
   return {
     ...match,
     status: setsA >= 2 || setsB >= 2 ? 'FT' : match.status,
+    completedAt: setsA >= 2 || setsB >= 2 ? Date.now() : match.completedAt,
     statusNote,
     teamA: { ...match.teamA, score: String(setsA) },
     teamB: { ...match.teamB, score: String(setsB) },
     volleyball: { sets },
+  };
+}
+
+export function finalizeMatch(match) {
+  const now = Date.now();
+
+  if (match.sport === 'Cricket' && match._cricket) {
+    const inningsState = JSON.parse(JSON.stringify(match._cricket.inningsState));
+    const activeInn = inningsState[match._cricket.currentInningsIdx];
+    if (activeInn) {
+      activeInn.freeHit = false;
+      activeInn.needsNewBowler = false;
+    }
+    return syncCricketView({
+      ...match,
+      status: 'FT',
+      completedAt: match.completedAt || now,
+      _cricket: {
+        ...match._cricket,
+        inningsState,
+      },
+    });
+  }
+
+  if (match.sport === 'Basketball' && match.basketball) {
+    const scoreA = Number(match.teamA?.score) || 0;
+    const scoreB = Number(match.teamB?.score) || 0;
+    return {
+      ...match,
+      status: 'FT',
+      completedAt: match.completedAt || now,
+      statusNote: buildResultSummary(
+        match.teamA.code,
+        scoreA,
+        match.teamB.code,
+        scoreB,
+        'Tied',
+      ),
+      basketball: {
+        ...match.basketball,
+        quarterClock: 'Full Time',
+      },
+    };
+  }
+
+  if (match.sport === 'Football' && match.football) {
+    const scoreA = Number(match.teamA?.score) || 0;
+    const scoreB = Number(match.teamB?.score) || 0;
+    return {
+      ...match,
+      status: 'FT',
+      completedAt: match.completedAt || now,
+      statusNote: buildResultSummary(
+        match.teamA.code,
+        scoreA,
+        match.teamB.code,
+        scoreB,
+        'Drawn',
+      ),
+      football: {
+        ...match.football,
+        clock: 'FT',
+      },
+    };
+  }
+
+  return {
+    ...match,
+    status: 'FT',
+    completedAt: match.completedAt || now,
   };
 }

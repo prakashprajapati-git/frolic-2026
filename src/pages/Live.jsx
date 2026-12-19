@@ -145,9 +145,47 @@ function ballBadgeStyle(ball) {
   return 'border-[#fbeee0]/20 bg-[#0c0806]/80 text-[#fbeee0]/75';
 }
 
-function formatStatusNote(note, stripFreeHit) {
-  if (!note) return '';
-  return stripFreeHit ? note.replace(/\s*·\s*FREE HIT$/i, '') : note;
+function formatStatusNote(match, stripFreeHit = false) {
+  if (!match) return '';
+  const raw = String(match.statusNote || '');
+
+  if (match.status === 'FT') {
+    if (match.sport === 'Basketball' && (/live/i.test(raw) || /^q[1-4]/i.test(raw) || !raw)) {
+      const scoreA = Number(match.teamA?.score) || 0;
+      const scoreB = Number(match.teamB?.score) || 0;
+      if (scoreA > scoreB) return `Full Time · ${match.teamA.code} won ${scoreA}–${scoreB}`;
+      if (scoreB > scoreA) return `Full Time · ${match.teamB.code} won ${scoreB}–${scoreA}`;
+      return `Full Time · Match Tied ${scoreA}–${scoreB}`;
+    }
+    if (match.sport === 'Football' && (/half/i.test(raw) || /live/i.test(raw) || !raw)) {
+      const scoreA = Number(match.teamA?.score) || 0;
+      const scoreB = Number(match.teamB?.score) || 0;
+      if (scoreA > scoreB) return `Full Time · ${match.teamA.code} won ${scoreA}–${scoreB}`;
+      if (scoreB > scoreA) return `Full Time · ${match.teamB.code} won ${scoreB}–${scoreA}`;
+      return `Full Time · Match Drawn ${scoreA}–${scoreB}`;
+    }
+    return raw.replace(/\s*·\s*FREE HIT$/i, '');
+  }
+
+  return stripFreeHit ? raw.replace(/\s*·\s*FREE HIT$/i, '') : raw;
+}
+
+function formatFeedTimestamp(item) {
+  const rawTime = String(item?.time || '').trim();
+  if (rawTime.includes('·')) return rawTime;
+
+  let ts = typeof item?.createdAt === 'number' ? item.createdAt : 0;
+  if (!ts && typeof item?.id === 'string') {
+    const match = item.id.match(/(\d{10,})$/);
+    if (match) ts = Number(match[1]);
+  }
+  if (!ts) return rawTime;
+
+  const dateStr = new Date(ts).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+  });
+  return rawTime ? `${dateStr} · ${rawTime}` : dateStr;
 }
 
 function DivisionBadge({ division, compact = false }) {
@@ -357,6 +395,16 @@ export default function Live() {
 
   const activeTeamAMeta = activeMatch ? getSquadMeta(activeMatch.teamA.code) : null;
   const activeTeamBMeta = activeMatch ? getSquadMeta(activeMatch.teamB.code) : null;
+
+  const activeFootballClockLabel =
+    activeMatch?.status === 'FT'
+      ? 'Full Time'
+      : activeMatch?.football?.clock || 'Live';
+
+  const activeBasketballClockLabel =
+    activeMatch?.status === 'FT'
+      ? 'Full Time'
+      : activeMatch?.basketball?.quarterClock || 'Live';
 
   const emptyStateLabel =
     statusFilter === 'LIVE'
@@ -650,7 +698,7 @@ export default function Live() {
                       </div>
 
                       <p className="mt-3.5 truncate border-t border-[#fbeee0]/10 pt-2.5 font-helvetica text-[11px] font-medium text-[#fde68a]">
-                        {formatStatusNote(m.statusNote, cardFreeHit)}
+                        {formatStatusNote(m, cardFreeHit)}
                       </p>
                     </button>
                   );
@@ -837,7 +885,7 @@ export default function Live() {
 
                     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#fbeee0]/10 pt-4">
                       <p className="font-helvetica text-[13px] font-semibold text-[#fde68a]">
-                        {formatStatusNote(activeMatch.statusNote, isFreeHitLive)}
+                        {formatStatusNote(activeMatch, isFreeHitLive)}
                       </p>
                       {activeMatch.toss && (
                         <p className="font-helvetica text-[12px] text-[#fbeee0]/60">
@@ -1223,7 +1271,7 @@ export default function Live() {
                   {activeMatch.sport === 'Football' && activeMatch.football && (
                     <div className="p-5 sm:p-7">
                       <p className="mb-3 font-helvetica text-[10px] font-semibold uppercase tracking-[0.14em] text-[#e0341f]">
-                        //GOAL SCORERS ({activeMatch.football.clock})
+                        //GOAL SCORERS ({activeFootballClockLabel})
                       </p>
                       {activeMatch.football.events?.length > 0 ? (
                         <div className="divide-y divide-[#fbeee0]/10 rounded-[3px] border border-[#fbeee0]/15 bg-[#0c0806]/80">
@@ -1269,7 +1317,7 @@ export default function Live() {
                     <div className="space-y-7 p-5 sm:p-7">
                       <div>
                         <p className="mb-3 font-helvetica text-[10px] font-semibold uppercase tracking-[0.14em] text-[#e0341f]">
-                          //QUARTER-BY-QUARTER ({activeMatch.basketball.quarterClock})
+                          //QUARTER-BY-QUARTER ({activeBasketballClockLabel})
                         </p>
                         <div className="overflow-x-auto rounded-[3px] border border-[#fbeee0]/15 bg-[#0c0806]/80">
                           <table className="w-full border-collapse text-left font-helvetica text-[13px]">
@@ -1537,7 +1585,7 @@ export default function Live() {
                             {item.pinned ? '★ PINNED' : 'UPDATE'}
                           </span>
                           <span className="font-helvetica text-[10px] font-medium uppercase tracking-[0.1em] text-[#fbeee0]/50">
-                            {item.time}
+                            {formatFeedTimestamp(item)}
                           </span>
                         </div>
 

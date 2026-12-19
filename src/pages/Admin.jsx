@@ -22,17 +22,22 @@ import {
 } from '../lib/frolicDb';
 import {
   addFootballGoal,
+  adjustBasketballScorer,
   applyCricketBall,
   createMatch,
+  finalizeMatch,
   formatOvers,
+  removeBasketballScorer,
   removeFootballGoal,
   selectCricketBowler,
+  setBasketballQuarterClock,
   startSecondInnings,
   swapCricketStrike,
   undoCricketBall,
   updateBasketballQuarter,
   updateCricketNames,
   updateVolleyballSet,
+  upsertBasketballScorer,
 } from '../lib/matchBuilders';
 
 const ADMIN_TABS = [
@@ -51,6 +56,21 @@ const SCHEDULE_DAYS = [
 
 const DISMISSAL_TYPES = ['Bowled', 'Caught', 'LBW', 'Run Out', 'Stumped'];
 
+const RUN_OUT_RUN_OPTIONS = [
+  { runs: 0, label: '0', hint: 'Out on 1st' },
+  { runs: 1, label: '1', hint: 'Out on 2nd' },
+  { runs: 2, label: '2', hint: 'Out on 3rd' },
+  { runs: 3, label: '3', hint: 'Out on 4th' },
+];
+
+const BASKETBALL_CLOCK_OPTIONS = [
+  'Q1 · Live',
+  'Q2 · Live',
+  'Half Time',
+  'Q3 · Live',
+  'Q4 · Live',
+];
+
 const ALL_SPORTS = [
   'Cricket',
   'Football',
@@ -67,6 +87,24 @@ const ALL_SPORTS = [
   'Table Tennis',
   'Face Painting',
 ];
+
+function formatFeedTimestamp(item) {
+  const rawTime = String(item?.time || '').trim();
+  if (rawTime.includes('·')) return rawTime;
+
+  let ts = typeof item?.createdAt === 'number' ? item.createdAt : 0;
+  if (!ts && typeof item?.id === 'string') {
+    const match = item.id.match(/(\d{10,})$/);
+    if (match) ts = Number(match[1]);
+  }
+  if (!ts) return rawTime;
+
+  const dateStr = new Date(ts).toLocaleDateString('en-IN', {
+    day: '2-digit',
+    month: 'short',
+  });
+  return rawTime ? `${dateStr} · ${rawTime}` : dateStr;
+}
 
 export default function Admin() {
   const [user, setUser] = useState(null);
@@ -120,6 +158,8 @@ export default function Admin() {
   const [wicketType, setWicketType] = useState('Bowled');
   const [wicketExtraType, setWicketExtraType] = useState('NONE'); // 'NONE' | 'WIDE' | 'NOBALL'
   const [wicketRuns, setWicketRuns] = useState(0);
+  const [wicketRunType, setWicketRunType] = useState('bat'); // 'bat' | 'bye' | 'legbye'
+  const [wicketNextOnStrike, setWicketNextOnStrike] = useState('auto'); // 'auto' | 'new' | 'surviving'
   const [newBatterName, setNewBatterName] = useState('');
 
   const [secondInnOpen, setSecondInnOpen] = useState(false);
@@ -218,6 +258,8 @@ export default function Admin() {
     return matches.find((m) => m.id === selectedMatchId) || matches[0];
   }, [matches, selectedMatchId]);
 
+  const isMatchFT = activeMatch?.status === 'FT';
+
   const activeCricketInn = useMemo(() => {
     if (activeMatch?.sport !== 'Cricket' || !activeMatch._cricket) return null;
     return activeMatch._cricket.inningsState[activeMatch._cricket.currentInningsIdx] || null;
@@ -226,6 +268,11 @@ export default function Admin() {
   const activeStriker = activeCricketInn?.batters?.[activeCricketInn.strikerIdx] || null;
   const activeNonStriker = activeCricketInn?.batters?.[activeCricketInn.nonStrikerIdx] || null;
   const activeBowler = activeCricketInn?.bowlers?.[activeCricketInn.currentBowlerIdx] || null;
+
+  const survivingBatterName =
+    wicketSide === 'striker'
+      ? activeNonStriker?.name || 'Non-Striker'
+      : activeStriker?.name || 'Striker';
 
   const isCricketInningsComplete = useMemo(() => {
     if (!activeCricketInn || !activeMatch?._cricket) return false;
@@ -239,10 +286,11 @@ export default function Admin() {
     );
   }, [activeCricketInn, activeMatch]);
 
-  const isFreeHitActive = Boolean(activeCricketInn?.freeHit) && !isCricketInningsComplete;
+  const isFreeHitActive =
+    Boolean(activeCricketInn?.freeHit) && !isCricketInningsComplete && !isMatchFT;
   const ballsInCurrentOver = activeCricketInn ? activeCricketInn.legalBalls % 6 : 0;
   const ballsLeftInOver = ballsInCurrentOver === 0 ? 6 : 6 - ballsInCurrentOver;
-  const isMidOver = ballsInCurrentOver > 0 && !isCricketInningsComplete;
+  const isMidOver = ballsInCurrentOver > 0 && !isCricketInningsComplete && !isMatchFT;
   const activeBowlerNbCount = activeBowler?.nb || 0;
 
   const allowedDismissalTypes = useMemo(() => {
@@ -279,6 +327,8 @@ export default function Admin() {
     setByeType('BYE');
     setWicketExtraType('NONE');
     setWicketRuns(0);
+    setWicketRunType('bat');
+    setWicketNextOnStrike('auto');
     if (activeMatch?.teamA?.code) {
       setBballScorerSquad(activeMatch.teamA.code);
     }
@@ -389,6 +439,21 @@ export default function Admin() {
     await commitMatches([created, ...matches], `${created.sport} match is LIVE ✓`);
   };
 
+  const handleFinalizeMatch = () => {
+    if (!activeMatch) return;
+    if (
+      activeMatch.status === 'LIVE' &&
+      !window.confirm(
+        `Mark ${activeMatch.teamA.code} vs ${activeMatch.teamB.code} as Full Time (FT)? Scoring will be locked.`,
+      )
+    ) {
+      return;
+    }
+    setActiveExtraDrawer(null);
+    setWicketModalOpen(false);
+    updateActiveMatch((m) => finalizeMatch(m), 'Match marked Full Time (FT) ✓');
+  };
+
   const handleDeleteMatch = async (id) => {
     if (!window.confirm('Delete this match from Live Center?')) return;
     const updated = matches.filter((m) => m.id !== id);
@@ -399,6 +464,8 @@ export default function Admin() {
     setActiveExtraDrawer(null);
     setWicketExtraType('NONE');
     setWicketRuns(0);
+    setWicketRunType('bat');
+    setWicketNextOnStrike('auto');
     setWicketSide('striker');
     setWicketType(isFreeHitActive ? 'Run Out' : 'Bowled');
     setNewBatterName('');
@@ -410,6 +477,7 @@ export default function Admin() {
     if (nextExtra === 'NOBALL') {
       setWicketType('Run Out');
     } else if (nextExtra === 'WIDE') {
+      setWicketRunType('bat');
       if (wicketType !== 'Stumped' && wicketType !== 'Run Out') {
         setWicketType('Stumped');
       }
@@ -423,20 +491,26 @@ export default function Admin() {
     const safeDismissal = allowedDismissalTypes.includes(wicketType)
       ? wicketType
       : allowedDismissalTypes[0];
+    const isRunOut = safeDismissal === 'Run Out';
+    const runsToApply = isRunOut || wicketExtraType !== 'NONE' ? wicketRuns : 0;
 
     updateActiveMatch(
       (m) =>
         applyCricketBall(m, {
           type: 'WICKET',
-          runs: wicketRuns,
+          runs: runsToApply,
+          runOutRunType: wicketExtraType === 'WIDE' ? 'bat' : wicketRunType,
           extraType: wicketExtraType,
           dismissedSide: wicketSide,
           dismissalType: safeDismissal,
+          nextOnStrike: isRunOut ? wicketNextOnStrike : 'auto',
           nextBatterName: newBatterName,
         }),
       wicketExtraType === 'NOBALL'
         ? 'Wicket on No-Ball recorded · FREE HIT next ✓'
-        : 'Wicket recorded live ✓',
+        : isRunOut && runsToApply > 0
+          ? `Run Out (+${runsToApply} completed) recorded ✓`
+          : 'Wicket recorded live ✓',
     );
     setWicketModalOpen(false);
     setNewBatterName('');
@@ -444,6 +518,8 @@ export default function Admin() {
     setWicketType('Bowled');
     setWicketExtraType('NONE');
     setWicketRuns(0);
+    setWicketRunType('bat');
+    setWicketNextOnStrike('auto');
   };
 
   const handleRecordExtra = (payload, toastMsg) => {
@@ -521,14 +597,20 @@ export default function Admin() {
     if (!feedTitle.trim() || !feedBody.trim()) return;
     setBusy(true);
     try {
-      const timeStr = new Date().toLocaleTimeString('en-IN', {
+      const now = new Date();
+      const dateStr = now.toLocaleDateString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+      });
+      const clockStr = now.toLocaleTimeString('en-IN', {
         hour: '2-digit',
         minute: '2-digit',
       });
       const item = {
-        id: `ann-${Date.now()}`,
+        id: `ann-${now.getTime()}`,
+        createdAt: now.getTime(),
         pinned: feedPinned,
-        time: timeStr,
+        time: `${dateStr} · ${clockStr}`,
         venue: feedVenue.trim() || 'RVSCET Campus',
         title: feedTitle.trim(),
         body: feedBody.trim(),
@@ -687,7 +769,15 @@ export default function Admin() {
   );
 
   const padDisabled =
-    busy || Boolean(activeCricketInn?.needsNewBowler) || isCricketInningsComplete;
+    busy ||
+    isMatchFT ||
+    Boolean(activeCricketInn?.needsNewBowler) ||
+    isCricketInningsComplete;
+
+  const needsBasketballFtRepair =
+    isMatchFT &&
+    activeMatch?.sport === 'Basketball' &&
+    activeMatch?.basketball?.quarterClock !== 'Full Time';
 
   return (
     <div className="frolic-admin min-h-screen bg-[#0c0908] pb-20 pt-24 text-[#fbeee0]">
@@ -759,6 +849,10 @@ export default function Admin() {
         }
         .frolic-admin .adm-input:focus {
           border-color: #e0341f;
+        }
+        .frolic-admin .adm-input:disabled {
+          opacity: 0.45;
+          cursor: not-allowed;
         }
         .frolic-admin .adm-input-pw {
           padding-right: 42px;
@@ -1008,7 +1102,7 @@ export default function Admin() {
                             onClick={() => setSelectedMatchId(m.id)}
                             className={`adm-tab ${activeMatch?.id === m.id ? 'adm-tab-active' : ''}`}
                           >
-                            {m.status === 'LIVE' ? '● ' : ''}
+                            {m.status === 'LIVE' ? '● ' : '✓ '}
                             {m.sport}: {m.teamA.code} vs {m.teamB.code}
                           </button>
                         ))}
@@ -1038,22 +1132,34 @@ export default function Admin() {
                               </p>
                             </div>
 
-                            <div className="flex flex-wrap gap-2">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  updateActiveMatch(
-                                    (m) => ({
-                                      ...m,
-                                      status: m.status === 'LIVE' ? 'FT' : 'LIVE',
-                                    }),
-                                    'Status updated ✓',
-                                  )
-                                }
-                                className="adm-btn adm-btn-gold"
-                              >
-                                {activeMatch.status === 'LIVE' ? 'Mark Full Time (FT)' : 'Resume LIVE'}
-                              </button>
+                            <div className="flex flex-wrap items-center gap-2">
+                              {activeMatch.status === 'LIVE' ? (
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={handleFinalizeMatch}
+                                  className="adm-btn adm-btn-gold"
+                                >
+                                  Mark Full Time (FT)
+                                </button>
+                              ) : (
+                                <>
+                                  <span className="inline-flex items-center gap-1.5 rounded border border-[#10b981]/45 bg-[#10b981]/15 px-3 py-2 font-helvetica text-[11px] font-bold uppercase tracking-[0.1em] text-[#6ee7b7]">
+                                    ✓ Full Time (FT)
+                                  </span>
+                                  {needsBasketballFtRepair && (
+                                    <button
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={handleFinalizeMatch}
+                                      className="adm-btn adm-btn-gold"
+                                      style={{ padding: '7px 10px', fontSize: '10px' }}
+                                    >
+                                      Fix FT Label
+                                    </button>
+                                  )}
+                                </>
+                              )}
                               <button
                                 type="button"
                                 onClick={() => handleDeleteMatch(activeMatch.id)}
@@ -1076,6 +1182,7 @@ export default function Admin() {
                                     </span>
                                     <button
                                       type="button"
+                                      disabled={busy || isMatchFT}
                                       onClick={() =>
                                         updateActiveMatch(
                                           (m) => swapCricketStrike(m),
@@ -1135,15 +1242,17 @@ export default function Admin() {
                                     </span>
                                   </div>
                                   <p className="mt-2 text-[11px] text-[#fbeee0]/60">
-                                    {isMidOver
-                                      ? `${ballsLeftInOver} legal ${ballsLeftInOver === 1 ? 'ball' : 'balls'} left in this over · Switch bowler below anytime to finish over.`
-                                      : 'Auto-rotates strike on odd runs & end of over.'}
+                                    {isMatchFT
+                                      ? 'Match finalized (FT). Scoring controls are locked.'
+                                      : isMidOver
+                                        ? `${ballsLeftInOver} legal ${ballsLeftInOver === 1 ? 'ball' : 'balls'} left in this over · Switch bowler below anytime to finish over.`
+                                        : 'Auto-rotates strike on odd runs & end of over.'}
                                   </p>
                                 </div>
                               </div>
 
                               {/* Bowler No-Ball Warning (Mid-over replacement reminder) */}
-                              {activeBowlerNbCount >= 2 && !isCricketInningsComplete && (
+                              {activeBowlerNbCount >= 2 && !isCricketInningsComplete && !isMatchFT && (
                                 <div className="rounded border border-[#e0341f]/60 bg-[#24100d] px-3.5 py-2.5 text-[12px] text-[#fca5a5]">
                                   <strong>⚠ {activeBowler?.name} has bowled {activeBowlerNbCount} No-Balls.</strong>{' '}
                                   If removed from the attack by the umpire, select or add a replacement bowler in{' '}
@@ -1236,7 +1345,7 @@ export default function Admin() {
                               )}
 
                               {/* END OF OVER — SELECT NEXT BOWLER PROMPT */}
-                              {activeCricketInn.needsNewBowler && !isCricketInningsComplete && (
+                              {activeCricketInn.needsNewBowler && !isCricketInningsComplete && !isMatchFT && (
                                 <div className="space-y-3 rounded-md border-2 border-[#f5b942] bg-[#1f160a] p-4">
                                   <div>
                                     <p className="font-helvetica text-[11px] font-bold uppercase tracking-[0.14em] text-[#fde68a]">
@@ -1247,7 +1356,6 @@ export default function Admin() {
                                     </p>
                                   </div>
 
-                                  {/* Previous Bowlers History Chips */}
                                   <div className="flex flex-wrap gap-2">
                                     {activeCricketInn.bowlers.map((bw, idx) => {
                                       const bowledLast = idx === activeCricketInn.lastOverBowlerIdx;
@@ -1276,7 +1384,6 @@ export default function Admin() {
                                     })}
                                   </div>
 
-                                  {/* Add New Bowler Form */}
                                   <form onSubmit={handleAddNewBowler} className="flex flex-wrap gap-2">
                                     <input
                                       type="text"
@@ -1485,11 +1592,11 @@ export default function Admin() {
                                 </div>
                               )}
 
-                              {/* WICKET MODAL / INLINE PANEL */}
-                              {wicketModalOpen && (
+                              {/* WICKET MODAL / INLINE PANEL (WITH RUN OUT COMPLETED RUNS & NEXT STRIKER) */}
+                              {wicketModalOpen && !padDisabled && (
                                 <form
                                   onSubmit={handleConfirmWicket}
-                                  className="space-y-3 rounded-md border-2 border-[#e0341f] bg-[#1e0c0a] p-4"
+                                  className="space-y-3.5 rounded-md border-2 border-[#e0341f] bg-[#1e0c0a] p-4"
                                 >
                                   <p className="font-helvetica text-[11px] font-bold uppercase tracking-[0.14em] text-[#fca5a5]">
                                     ● RECORD WICKET #{activeCricketInn.wickets + 1}
@@ -1557,7 +1664,13 @@ export default function Admin() {
                                             key={dt}
                                             type="button"
                                             disabled={!isAllowed}
-                                            onClick={() => setWicketType(dt)}
+                                            onClick={() => {
+                                              setWicketType(dt);
+                                              if (dt !== 'Run Out' && wicketExtraType === 'NONE') {
+                                                setWicketRuns(0);
+                                                setWicketNextOnStrike('auto');
+                                              }
+                                            }}
                                             className={`adm-tab ${wicketType === dt ? 'adm-tab-active' : ''}`}
                                           >
                                             {dt}
@@ -1568,22 +1681,91 @@ export default function Admin() {
                                   </div>
 
                                   {(wicketType === 'Run Out' || wicketExtraType !== 'NONE') && (
-                                    <div>
-                                      <label className="mb-1.5 block text-[11px] uppercase text-[#fbeee0]/70">
-                                        Completed Runs on This Ball
-                                      </label>
-                                      <div className="flex flex-wrap gap-2">
-                                        {[0, 1, 2, 3].map((r) => (
-                                          <button
-                                            key={r}
-                                            type="button"
-                                            onClick={() => setWicketRuns(r)}
-                                            className={`adm-tab ${wicketRuns === r ? 'adm-tab-active' : ''}`}
-                                          >
-                                            {r}
-                                          </button>
-                                        ))}
+                                    <div className="space-y-3 rounded border border-[#f5b942]/40 bg-[#170f08] p-3">
+                                      <div>
+                                        <label className="mb-1.5 block text-[11px] font-bold uppercase text-[#fde68a]">
+                                          Completed Runs Before Wicket
+                                        </label>
+                                        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                                          {RUN_OUT_RUN_OPTIONS.map((opt) => (
+                                            <button
+                                              key={opt.runs}
+                                              type="button"
+                                              onClick={() => setWicketRuns(opt.runs)}
+                                              className={`adm-tab flex flex-col items-center leading-tight ${
+                                                wicketRuns === opt.runs ? 'adm-tab-active' : ''
+                                              }`}
+                                              style={{ padding: '8px 6px' }}
+                                            >
+                                              <span className="text-[13px] font-black">
+                                                +{opt.label} {opt.runs === 1 ? 'Run' : 'Runs'}
+                                              </span>
+                                              <span className="mt-0.5 text-[9px] font-normal opacity-80">
+                                                {opt.hint}
+                                              </span>
+                                            </button>
+                                          ))}
+                                        </div>
                                       </div>
+
+                                      {wicketRuns > 0 && wicketExtraType !== 'WIDE' && (
+                                        <div>
+                                          <label className="mb-1.5 block text-[10px] uppercase text-[#fbeee0]/70">
+                                            Completed Runs Credit
+                                          </label>
+                                          <div className="flex flex-wrap gap-2">
+                                            {[
+                                              { id: 'bat', label: 'Off Bat' },
+                                              { id: 'bye', label: 'Byes' },
+                                              { id: 'legbye', label: 'Leg-Byes' },
+                                            ].map((opt) => (
+                                              <button
+                                                key={opt.id}
+                                                type="button"
+                                                onClick={() => setWicketRunType(opt.id)}
+                                                className={`adm-tab ${wicketRunType === opt.id ? 'adm-tab-active' : ''}`}
+                                                style={{ padding: '6px 10px' }}
+                                              >
+                                                {opt.label}
+                                              </button>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      )}
+
+                                      {wicketType === 'Run Out' && activeCricketInn.wickets < 9 && (
+                                        <div>
+                                          <label className="mb-1.5 block text-[10px] uppercase text-[#fbeee0]/70">
+                                            Who Faces Next Ball?
+                                          </label>
+                                          <div className="flex flex-wrap gap-2">
+                                            <button
+                                              type="button"
+                                              onClick={() => setWicketNextOnStrike('auto')}
+                                              className={`adm-tab ${wicketNextOnStrike === 'auto' ? 'adm-tab-active' : ''}`}
+                                              style={{ padding: '6px 10px' }}
+                                            >
+                                              Auto
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setWicketNextOnStrike('new')}
+                                              className={`adm-tab ${wicketNextOnStrike === 'new' ? 'adm-tab-active' : ''}`}
+                                              style={{ padding: '6px 10px' }}
+                                            >
+                                              New Batter
+                                            </button>
+                                            <button
+                                              type="button"
+                                              onClick={() => setWicketNextOnStrike('surviving')}
+                                              className={`adm-tab ${wicketNextOnStrike === 'surviving' ? 'adm-tab-active' : ''}`}
+                                              style={{ padding: '6px 10px' }}
+                                            >
+                                              {survivingBatterName}
+                                            </button>
+                                          </div>
+                                        </div>
+                                      )}
                                     </div>
                                   )}
 
@@ -1626,7 +1808,7 @@ export default function Admin() {
                                       ? `1st Innings Complete! Target for ${activeMatch.teamB.code}: ${activeCricketInn.runs + 1}`
                                       : `Match Finished! ${activeMatch.statusNote}`}
                                   </p>
-                                  {activeMatch._cricket.currentInningsIdx === 0 ? (
+                                  {activeMatch._cricket.currentInningsIdx === 0 && !isMatchFT ? (
                                     <button
                                       type="button"
                                       onClick={() => setSecondInnOpen(true)}
@@ -1634,25 +1816,25 @@ export default function Admin() {
                                     >
                                       Start 2nd Innings ({activeMatch.teamB.code}) →
                                     </button>
-                                  ) : (
+                                  ) : activeMatch.status === 'LIVE' ? (
                                     <button
                                       type="button"
-                                      onClick={() =>
-                                        updateActiveMatch(
-                                          (m) => ({ ...m, status: 'FT' }),
-                                          'Match marked Full Time (FT) ✓',
-                                        )
-                                      }
+                                      disabled={busy}
+                                      onClick={handleFinalizeMatch}
                                       className="adm-btn adm-btn-gold"
                                     >
                                       Mark Full Time (FT)
                                     </button>
+                                  ) : (
+                                    <span className="font-helvetica text-[11px] font-bold uppercase tracking-[0.12em] text-[#6ee7b7]">
+                                      ✓ Finalized (FT)
+                                    </span>
                                   )}
                                 </div>
                               )}
 
                               {/* 2ND INNINGS OPENING PLAYERS FORM */}
-                              {secondInnOpen && (
+                              {secondInnOpen && !isMatchFT && (
                                 <form
                                   onSubmit={handleStartSecondInnings}
                                   className="space-y-3 rounded-md border border-[#f5b942] bg-[#1a130b] p-4"
@@ -1834,7 +2016,7 @@ export default function Admin() {
 
                                 <button
                                   type="button"
-                                  disabled={busy || !activeMatch._cricket.history?.length}
+                                  disabled={busy || isMatchFT || !activeMatch._cricket.history?.length}
                                   onClick={() => {
                                     setActiveExtraDrawer(null);
                                     setWicketModalOpen(false);
@@ -1849,23 +2031,26 @@ export default function Admin() {
                                 </button>
                               </div>
 
-                              {/* Bowler History & Mid-Over / Manual Bowler Switcher (Always Accessible) */}
+                              {/* Bowler History & Mid-Over / Manual Bowler Switcher */}
                               <div className="space-y-3 rounded border border-[#fbeee0]/12 bg-[#0c0806]/90 p-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <span className="font-helvetica text-[11px] font-bold uppercase tracking-[0.12em] text-[#fbeee0]/70">
-                                    Bowler History ({activeCricketInn.bowlers.length}) — Tap to Switch
+                                    Bowler History ({activeCricketInn.bowlers.length})
+                                    {!isMatchFT ? ' — Tap to Switch' : ''}
                                     {isMidOver ? ` (${ballsLeftInOver} left in over)` : ''}
                                   </span>
-                                  {activeMatch._cricket.currentInningsIdx === 0 && !isCricketInningsComplete && (
-                                    <button
-                                      type="button"
-                                      onClick={() => setSecondInnOpen((v) => !v)}
-                                      className="adm-btn"
-                                      style={{ padding: '5px 10px', fontSize: '10px' }}
-                                    >
-                                      Switch to 2nd Innings →
-                                    </button>
-                                  )}
+                                  {activeMatch._cricket.currentInningsIdx === 0 &&
+                                    !isCricketInningsComplete &&
+                                    !isMatchFT && (
+                                      <button
+                                        type="button"
+                                        onClick={() => setSecondInnOpen((v) => !v)}
+                                        className="adm-btn"
+                                        style={{ padding: '5px 10px', fontSize: '10px' }}
+                                      >
+                                        Switch to 2nd Innings →
+                                      </button>
+                                    )}
                                 </div>
 
                                 <div className="flex flex-wrap gap-2">
@@ -1876,6 +2061,7 @@ export default function Admin() {
                                       <button
                                         key={`${bw.name}-${idx}`}
                                         type="button"
+                                        disabled={busy || isMatchFT}
                                         onClick={() =>
                                           updateActiveMatch(
                                             (m) => selectCricketBowler(m, { bowlerIdx: idx }),
@@ -1891,7 +2077,7 @@ export default function Admin() {
                                   })}
                                 </div>
 
-                                {!activeCricketInn.needsNewBowler && (
+                                {!activeCricketInn.needsNewBowler && !isMatchFT && (
                                   <form onSubmit={handleAddNewBowler} className="flex flex-wrap gap-2 pt-1">
                                     <input
                                       type="text"
@@ -1900,7 +2086,7 @@ export default function Admin() {
                                       placeholder="Add or replace bowler mid-over..."
                                       className="adm-input max-w-[260px]"
                                     />
-                                    <button type="submit" className="adm-btn">
+                                    <button type="submit" disabled={busy} className="adm-btn">
                                       + Add &amp; Switch Bowler
                                     </button>
                                   </form>
@@ -1915,6 +2101,7 @@ export default function Admin() {
                               <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                                 <input
                                   type="text"
+                                  disabled={isMatchFT}
                                   value={goalPlayer}
                                   onChange={(e) => setGoalPlayer(e.target.value)}
                                   placeholder="Goal scorer name"
@@ -1922,6 +2109,7 @@ export default function Admin() {
                                 />
                                 <input
                                   type="text"
+                                  disabled={isMatchFT}
                                   value={goalMin}
                                   onChange={(e) => setGoalMin(e.target.value)}
                                   placeholder="Minute (e.g. 24′)"
@@ -1929,6 +2117,7 @@ export default function Admin() {
                                 />
                                 <input
                                   type="text"
+                                  disabled={isMatchFT}
                                   value={activeMatch.statusNote}
                                   onChange={(e) =>
                                     updateActiveMatch((m) => ({
@@ -1945,6 +2134,7 @@ export default function Admin() {
                               <div className="grid grid-cols-2 gap-3">
                                 <button
                                   type="button"
+                                  disabled={busy || isMatchFT}
                                   onClick={() => {
                                     updateActiveMatch((m) =>
                                       addFootballGoal(m, {
@@ -1962,6 +2152,7 @@ export default function Admin() {
                                 </button>
                                 <button
                                   type="button"
+                                  disabled={busy || isMatchFT}
                                   onClick={() => {
                                     updateActiveMatch((m) =>
                                       addFootballGoal(m, {
@@ -1992,6 +2183,7 @@ export default function Admin() {
                                       </span>
                                       <button
                                         type="button"
+                                        disabled={busy || isMatchFT}
                                         onClick={() =>
                                           updateActiveMatch((m) => removeFootballGoal(m, idx))
                                         }
@@ -2010,6 +2202,7 @@ export default function Admin() {
                           {/* ---- BASKETBALL SCORER ---- */}
                           {activeMatch.sport === 'Basketball' && activeMatch.basketball && (
                             <div className="space-y-4">
+                              {/* Quarter Switcher */}
                               <div className="flex flex-wrap gap-2">
                                 {activeMatch.basketball.quarters.map((q, idx) => (
                                   <button
@@ -2023,6 +2216,37 @@ export default function Admin() {
                                 ))}
                               </div>
 
+                              {/* Live Quarter Clock Selector */}
+                              {!isMatchFT && (
+                                <div className="flex flex-wrap items-center gap-2">
+                                  <span className="font-helvetica text-[10px] font-bold uppercase tracking-[0.12em] text-[#fbeee0]/55">
+                                    Match Clock:
+                                  </span>
+                                  {BASKETBALL_CLOCK_OPTIONS.map((clk) => (
+                                    <button
+                                      key={clk}
+                                      type="button"
+                                      disabled={busy}
+                                      onClick={() =>
+                                        updateActiveMatch(
+                                          (m) => setBasketballQuarterClock(m, clk),
+                                          `Clock set to ${clk} ✓`,
+                                        )
+                                      }
+                                      className={`adm-tab ${
+                                        activeMatch.basketball.quarterClock === clk
+                                          ? 'adm-tab-active'
+                                          : ''
+                                      }`}
+                                      style={{ padding: '5px 10px', fontSize: '10px' }}
+                                    >
+                                      {clk}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+
+                              {/* Quarter Scoring Pad */}
                               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                                 {['A', 'B'].map((side) => {
                                   const code =
@@ -2037,6 +2261,7 @@ export default function Admin() {
                                           <button
                                             key={delta}
                                             type="button"
+                                            disabled={busy || isMatchFT}
                                             onClick={() =>
                                               updateActiveMatch((m) =>
                                                 updateBasketballQuarter(m, {
@@ -2057,54 +2282,121 @@ export default function Admin() {
                                 })}
                               </div>
 
-                              <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
-                                <input
-                                  type="text"
-                                  value={bballScorerName}
-                                  onChange={(e) => setBballScorerName(e.target.value)}
-                                  placeholder="Top scorer name"
-                                  className="adm-input"
-                                />
-                                <select
-                                  value={bballScorerSquad}
-                                  onChange={(e) => setBballScorerSquad(e.target.value)}
-                                  className="adm-input"
-                                >
-                                  <option value={activeMatch.teamA.code}>{activeMatch.teamA.code}</option>
-                                  <option value={activeMatch.teamB.code}>{activeMatch.teamB.code}</option>
-                                </select>
-                                <input
-                                  type="number"
-                                  value={bballScorerPts}
-                                  onChange={(e) => setBballScorerPts(e.target.value)}
-                                  placeholder="Pts"
-                                  className="adm-input"
-                                />
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    if (!bballScorerName.trim() || !bballScorerPts) return;
-                                    updateActiveMatch((m) => ({
-                                      ...m,
-                                      basketball: {
-                                        ...m.basketball,
-                                        scorers: [
-                                          ...(m.basketball.scorers || []),
-                                          {
-                                            name: bballScorerName.trim(),
+                              {/* Top Scorers Add / Update + Edit / Remove List (always editable even at FT) */}
+                              <div className="space-y-3 border-t border-[#fbeee0]/12 pt-4">
+                                <p className="font-helvetica text-[10px] font-bold uppercase tracking-[0.14em] text-[#e0341f]">
+                                  // TOP SCORERS — ADD, ADJUST OR REMOVE
+                                </p>
+
+                                <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
+                                  <input
+                                    type="text"
+                                    value={bballScorerName}
+                                    onChange={(e) => setBballScorerName(e.target.value)}
+                                    placeholder="Top scorer name"
+                                    className="adm-input"
+                                  />
+                                  <select
+                                    value={bballScorerSquad}
+                                    onChange={(e) => setBballScorerSquad(e.target.value)}
+                                    className="adm-input"
+                                  >
+                                    <option value={activeMatch.teamA.code}>{activeMatch.teamA.code}</option>
+                                    <option value={activeMatch.teamB.code}>{activeMatch.teamB.code}</option>
+                                  </select>
+                                  <input
+                                    type="number"
+                                    min={0}
+                                    value={bballScorerPts}
+                                    onChange={(e) => setBballScorerPts(e.target.value)}
+                                    placeholder="Pts"
+                                    className="adm-input"
+                                  />
+                                  <button
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => {
+                                      if (!bballScorerName.trim() || bballScorerPts === '') return;
+                                      updateActiveMatch(
+                                        (m) =>
+                                          upsertBasketballScorer(m, {
+                                            name: bballScorerName,
                                             squad: bballScorerSquad,
                                             pts: Number(bballScorerPts),
-                                          },
-                                        ].sort((a, b) => b.pts - a.pts),
-                                      },
-                                    }));
-                                    setBballScorerName('');
-                                    setBballScorerPts('');
-                                  }}
-                                  className="adm-btn"
-                                >
-                                  + Add Scorer
-                                </button>
+                                          }),
+                                        'Top scorer saved ✓',
+                                      );
+                                      setBballScorerName('');
+                                      setBballScorerPts('');
+                                    }}
+                                    className="adm-btn"
+                                  >
+                                    + Add / Update
+                                  </button>
+                                </div>
+
+                                {(activeMatch.basketball.scorers || []).length > 0 && (
+                                  <div className="space-y-2 pt-1">
+                                    {activeMatch.basketball.scorers.map((sc, idx) => (
+                                      <div
+                                        key={`${sc.squad}-${sc.name}-${idx}`}
+                                        className="flex flex-wrap items-center justify-between gap-2 rounded border border-[#fbeee0]/12 bg-[#0c0806] px-3 py-2 text-[13px]"
+                                      >
+                                        <span>
+                                          <strong className="text-[#fbeee0]">{sc.name}</strong>{' '}
+                                          <span className="text-[11px] uppercase text-[#fbeee0]/55">
+                                            ({sc.squad})
+                                          </span>{' '}
+                                          — <strong className="text-[#fde68a]">{sc.pts} pts</strong>
+                                        </span>
+                                        <div className="flex items-center gap-1.5">
+                                          <button
+                                            type="button"
+                                            disabled={busy}
+                                            onClick={() =>
+                                              updateActiveMatch(
+                                                (m) => adjustBasketballScorer(m, { index: idx, delta: -1 }),
+                                                'Scorer points updated ✓',
+                                              )
+                                            }
+                                            className="adm-btn"
+                                            style={{ padding: '4px 9px', fontSize: '11px' }}
+                                          >
+                                            -1
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={busy}
+                                            onClick={() =>
+                                              updateActiveMatch(
+                                                (m) => adjustBasketballScorer(m, { index: idx, delta: 1 }),
+                                                'Scorer points updated ✓',
+                                              )
+                                            }
+                                            className="adm-btn"
+                                            style={{ padding: '4px 9px', fontSize: '11px' }}
+                                          >
+                                            +1
+                                          </button>
+                                          <button
+                                            type="button"
+                                            disabled={busy}
+                                            onClick={() =>
+                                              updateActiveMatch(
+                                                (m) => removeBasketballScorer(m, idx),
+                                                `${sc.name} removed ✓`,
+                                              )
+                                            }
+                                            className="adm-btn adm-btn-danger"
+                                            style={{ padding: '4px 10px', fontSize: '10px' }}
+                                          >
+                                            Remove
+                                          </button>
+                                        </div>
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
                               </div>
                             </div>
                           )}
@@ -2144,6 +2436,7 @@ export default function Admin() {
                                       <div className="flex justify-center gap-2">
                                         <button
                                           type="button"
+                                          disabled={busy || isMatchFT}
                                           onClick={() =>
                                             updateActiveMatch((m) =>
                                               updateVolleyballSet(m, {
@@ -2159,6 +2452,7 @@ export default function Admin() {
                                         </button>
                                         <button
                                           type="button"
+                                          disabled={busy || isMatchFT}
                                           onClick={() =>
                                             updateActiveMatch((m) =>
                                               updateVolleyballSet(m, {
@@ -2574,7 +2868,7 @@ export default function Admin() {
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#e0341f]">
                           {a.pinned ? '★ PINNED · ' : ''}
-                          {a.time} · {a.venue}
+                          {formatFeedTimestamp(a)} · {a.venue}
                         </span>
                         <div className="flex gap-2">
                           <button
