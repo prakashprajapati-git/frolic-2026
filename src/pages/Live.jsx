@@ -123,10 +123,31 @@ function sortReverseChronological(list) {
 }
 
 function ballBadgeStyle(ball) {
-  if (ball === 'W') return 'border-[#e0341f] bg-[#e0341f] text-[#fbeee0]';
-  if (ball === '6') return 'border-[#f5b942] bg-[#f5b942] text-[#0c0908]';
-  if (ball === '4') return 'border-[#fbeee0]/60 bg-[#fbeee0]/15 text-[#fbeee0]';
+  const b = String(ball || '').toUpperCase();
+  if (b === 'W' || b.endsWith('+W')) {
+    return 'border-[#e0341f] bg-[#e0341f] text-[#fbeee0]';
+  }
+  if (b === '6') {
+    return 'border-[#f5b942] bg-[#f5b942] text-[#0c0908]';
+  }
+  if (b === '4') {
+    return 'border-[#fbeee0]/65 bg-[#fbeee0]/18 text-[#fbeee0]';
+  }
+  if (b.startsWith('NB')) {
+    return 'border-[#f5b942]/75 bg-[#f5b942]/18 text-[#fde68a]';
+  }
+  if (b.startsWith('WD')) {
+    return 'border-[#38bdf8]/70 bg-[#38bdf8]/16 text-[#7dd3fc]';
+  }
+  if (/^\d+(B|LB)$/.test(b)) {
+    return 'border-[#a78bfa]/70 bg-[#a78bfa]/16 text-[#c4b5fd]';
+  }
   return 'border-[#fbeee0]/20 bg-[#0c0806]/80 text-[#fbeee0]/75';
+}
+
+function formatStatusNote(note, stripFreeHit) {
+  if (!note) return '';
+  return stripFreeHit ? note.replace(/\s*·\s*FREE HIT$/i, '') : note;
 }
 
 function DivisionBadge({ division, compact = false }) {
@@ -248,6 +269,11 @@ export default function Live() {
   const safeInningsIdx =
     activeMatch?.innings && activeMatch.innings[inningsIdx] ? inningsIdx : 0;
   const currentInnings = activeMatch?.innings?.[safeInningsIdx] || null;
+
+  const isFreeHitLive =
+    activeMatch?.sport === 'Cricket' &&
+    activeMatch.status === 'LIVE' &&
+    Boolean(activeMatch.liveStrip?.freeHit);
 
   const liveMatchCount = allMatches.filter((m) => m.status === 'LIVE').length;
 
@@ -542,6 +568,10 @@ export default function Live() {
                   const isSelected = activeMatch?.id === m.id;
                   const metaA = getSquadMeta(m.teamA.code);
                   const metaB = getSquadMeta(m.teamB.code);
+                  const cardFreeHit =
+                    m.sport === 'Cricket' &&
+                    m.status === 'LIVE' &&
+                    Boolean(m.liveStrip?.freeHit);
 
                   return (
                     <button
@@ -558,18 +588,25 @@ export default function Live() {
                           </span>
                           <DivisionBadge division={m.division} compact />
                         </div>
-                        <span
-                          className={`inline-flex items-center gap-1.5 rounded-[2px] px-2 py-0.5 font-helvetica text-[9px] font-semibold uppercase tracking-[0.12em] ${
-                            m.status === 'LIVE'
-                              ? 'bg-[#e0341f] text-[#fbeee0]'
-                              : 'bg-[#fbeee0]/15 text-[#fbeee0]/85'
-                          }`}
-                        >
-                          {m.status === 'LIVE' && (
-                            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#fbeee0]" />
+                        <div className="flex items-center gap-1.5">
+                          {cardFreeHit && (
+                            <span className="rounded-[2px] bg-[#f5b942] px-1.5 py-0.5 font-helvetica text-[9px] font-black uppercase tracking-[0.1em] text-[#0c0908]">
+                              ⚡ FREE HIT
+                            </span>
                           )}
-                          {m.status}
-                        </span>
+                          <span
+                            className={`inline-flex items-center gap-1.5 rounded-[2px] px-2 py-0.5 font-helvetica text-[9px] font-semibold uppercase tracking-[0.12em] ${
+                              m.status === 'LIVE'
+                                ? 'bg-[#e0341f] text-[#fbeee0]'
+                                : 'bg-[#fbeee0]/15 text-[#fbeee0]/85'
+                            }`}
+                          >
+                            {m.status === 'LIVE' && (
+                              <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-[#fbeee0]" />
+                            )}
+                            {m.status}
+                          </span>
+                        </div>
                       </div>
 
                       <div className="mt-4 space-y-2">
@@ -613,7 +650,7 @@ export default function Live() {
                       </div>
 
                       <p className="mt-3.5 truncate border-t border-[#fbeee0]/10 pt-2.5 font-helvetica text-[11px] font-medium text-[#fde68a]">
-                        {m.statusNote}
+                        {formatStatusNote(m.statusNote, cardFreeHit)}
                       </p>
                     </button>
                   );
@@ -713,10 +750,15 @@ export default function Live() {
                         </p>
                         <DivisionBadge division={activeMatch.division} />
                       </div>
-                      <div className="flex items-center gap-3">
+                      <div className="flex flex-wrap items-center gap-2.5">
                         <span className="font-helvetica text-[11px] uppercase tracking-[0.12em] text-[#fbeee0]/60">
                           {activeMatch.venue}
                         </span>
+                        {isFreeHitLive && (
+                          <span className="inline-flex items-center gap-1 rounded-[2px] bg-[#f5b942] px-2.5 py-1 font-helvetica text-[10px] font-black uppercase tracking-[0.12em] text-[#0c0908]">
+                            ⚡ FREE HIT
+                          </span>
+                        )}
                         <span
                           className={`inline-flex items-center gap-1.5 rounded-[2px] px-2.5 py-1 font-helvetica text-[10px] font-semibold uppercase tracking-[0.12em] ${
                             activeMatch.status === 'LIVE'
@@ -795,7 +837,7 @@ export default function Live() {
 
                     <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#fbeee0]/10 pt-4">
                       <p className="font-helvetica text-[13px] font-semibold text-[#fde68a]">
-                        {activeMatch.statusNote}
+                        {formatStatusNote(activeMatch.statusNote, isFreeHitLive)}
                       </p>
                       {activeMatch.toss && (
                         <p className="font-helvetica text-[12px] text-[#fbeee0]/60">
@@ -860,16 +902,33 @@ export default function Live() {
 
                       {cricketTab === 'live' ? (
                         <div className="mt-6 space-y-6">
+                          {/* Live Free Hit Broadcast Banner */}
+                          {isFreeHitLive && (
+                            <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-[3px] border border-[#f5b942]/75 bg-[#261a08]/92 px-4 py-3">
+                              <div className="flex items-center gap-2.5">
+                                <span className="inline-flex items-center gap-1 rounded-[2px] bg-[#f5b942] px-2 py-0.5 font-helvetica text-[10px] font-black uppercase tracking-[0.14em] text-[#0c0908]">
+                                  ⚡ FREE HIT
+                                </span>
+                                <span className="font-helvetica text-[13px] font-bold text-[#fde68a]">
+                                  Next Legal Delivery Is A Free Hit
+                                </span>
+                              </div>
+                              <span className="font-helvetica text-[11px] text-[#fbeee0]/75">
+                                Only Run Out applies · Wide / No-Ball extends Free Hit
+                              </span>
+                            </div>
+                          )}
+
                           {/* Recent Balls Strip */}
                           {activeMatch.liveStrip.recentBalls?.length > 0 && (
-                            <div className="flex flex-wrap items-center gap-2.5 rounded-[3px] border border-[#fbeee0]/10 bg-[#0c0806]/80 px-4 py-3.5">
+                            <div className="flex flex-wrap items-center gap-2 rounded-[3px] border border-[#fbeee0]/10 bg-[#0c0806]/80 px-4 py-3.5">
                               <span className="mr-2 font-helvetica text-[10px] font-semibold uppercase tracking-[0.14em] text-[#fbeee0]/55">
                                 RECENT BALLS
                               </span>
                               {activeMatch.liveStrip.recentBalls.map((ball, i) => (
                                 <span
                                   key={`${ball}-${i}`}
-                                  className={`flex h-8 min-w-[2rem] items-center justify-center rounded-full border px-1.5 font-helvetica text-[12px] font-bold ${ballBadgeStyle(ball)}`}
+                                  className={`flex h-8 min-w-[2rem] items-center justify-center whitespace-nowrap rounded-full border px-2.5 font-helvetica text-[11.5px] font-bold ${ballBadgeStyle(ball)}`}
                                 >
                                   {ball}
                                 </span>
@@ -941,7 +1000,12 @@ export default function Live() {
                                   <tbody>
                                     <tr>
                                       <td className="px-4 py-3 font-semibold text-[#fbeee0]">
-                                        {activeMatch.liveStrip.bowler.name}
+                                        <span>{activeMatch.liveStrip.bowler.name}</span>
+                                        {activeMatch.liveStrip.bowler.nb > 0 && (
+                                          <span className="ml-2 inline-block rounded-[2px] border border-[#f5b942]/50 bg-[#f5b942]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] text-[#fde68a]">
+                                            {activeMatch.liveStrip.bowler.nb} NB
+                                          </span>
+                                        )}
                                       </td>
                                       <td className="px-2 py-3 text-right text-[#fbeee0]/80">
                                         {activeMatch.liveStrip.bowler.o}
@@ -978,11 +1042,11 @@ export default function Live() {
                                     className="flex items-start gap-4 px-4 py-3.5"
                                   >
                                     <div className="flex shrink-0 items-center gap-2.5 pt-0.5">
-                                      <span className="w-8 font-helvetica text-[12px] font-bold text-[#fbeee0]/70">
+                                      <span className="min-w-[2.5rem] font-helvetica text-[12px] font-bold text-[#fbeee0]/70">
                                         {c.over}
                                       </span>
                                       <span
-                                        className={`flex h-7 min-w-[1.75rem] items-center justify-center rounded-full border px-1.5 font-helvetica text-[11px] font-bold ${ballBadgeStyle(c.ball)}`}
+                                        className={`flex h-7 min-w-[1.85rem] items-center justify-center whitespace-nowrap rounded-full border px-2 font-helvetica text-[10.5px] font-bold ${ballBadgeStyle(c.ball)}`}
                                       >
                                         {c.ball}
                                       </span>
@@ -1112,7 +1176,12 @@ export default function Live() {
                                           {currentInnings.bowling.map((row, idx) => (
                                             <tr key={`${row.name}-${idx}`}>
                                               <td className="px-4 py-3 font-semibold text-[#fbeee0]">
-                                                {row.name}
+                                                <span>{row.name}</span>
+                                                {row.nb > 0 && (
+                                                  <span className="ml-2 inline-block rounded-[2px] border border-[#f5b942]/50 bg-[#f5b942]/15 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-[0.08em] text-[#fde68a]">
+                                                    {row.nb} NB
+                                                  </span>
+                                                )}
                                               </td>
                                               <td className="px-3 py-3 text-right text-[#fbeee0]/80">
                                                 {row.o}
