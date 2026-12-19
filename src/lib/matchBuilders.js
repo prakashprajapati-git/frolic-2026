@@ -27,7 +27,8 @@ function createInningsState(battingCode, bowlingCode, openingNames = {}) {
     runs: 0,
     wickets: 0,
     legalBalls: 0,
-    extras: { wd: 0, nb: 0 },
+    freeHit: false,
+    extras: { wd: 0, nb: 0, b: 0, lb: 0 },
     batters: [
       { name: strikerName, r: 0, b: 0, fours: 0, sixes: 0, out: false, status: 'not out' },
       { name: nonStrikerName, r: 0, b: 0, fours: 0, sixes: 0, out: false, status: 'not out' },
@@ -35,7 +36,7 @@ function createInningsState(battingCode, bowlingCode, openingNames = {}) {
     strikerIdx: 0,
     nonStrikerIdx: 1,
     bowlers: [
-      { name: bowlerName, balls: 0, m: 0, r: 0, w: 0 },
+      { name: bowlerName, balls: 0, m: 0, r: 0, w: 0, nb: 0 },
     ],
     currentBowlerIdx: 0,
     lastOverBowlerIdx: -1,
@@ -49,11 +50,17 @@ function createInningsState(battingCode, bowlingCode, openingNames = {}) {
 }
 
 function formatExtrasText(extras) {
-  const total = (extras?.wd || 0) + (extras?.nb || 0);
+  const wd = extras?.wd || 0;
+  const nb = extras?.nb || 0;
+  const b = extras?.b || 0;
+  const lb = extras?.lb || 0;
+  const total = wd + nb + b + lb;
   if (total === 0) return '0';
   const parts = [];
-  if (extras.wd) parts.push(`w ${extras.wd}`);
-  if (extras.nb) parts.push(`nb ${extras.nb}`);
+  if (b) parts.push(`b ${b}`);
+  if (lb) parts.push(`lb ${lb}`);
+  if (wd) parts.push(`w ${wd}`);
+  if (nb) parts.push(`nb ${nb}`);
   return `${total} (${parts.join(', ')})`;
 }
 
@@ -79,6 +86,7 @@ export function syncCricketView(match) {
       : '0.00';
 
   let rrr = '';
+  let isMatchOrInningsDone = false;
   let autoStatusNote = `${activeInn.battingCode} ${activeInn.runs}/${activeInn.wickets} (${formatOvers(activeInn.legalBalls)} / ${maxOvers} ov)`;
 
   if (currentInningsIdx === 1 && inn2) {
@@ -88,6 +96,7 @@ export function syncCricketView(match) {
       const wktsLeft = Math.max(1, 10 - inn2.wickets);
       autoStatusNote = `${inn2.battingCode} won by ${wktsLeft} ${wktsLeft === 1 ? 'wicket' : 'wickets'}`;
       rrr = '0.00';
+      isMatchOrInningsDone = true;
     } else if (ballsLeft === 0 || inn2.wickets >= 10) {
       if (inn2.runs === inn1.runs) {
         autoStatusNote = 'Match Tied';
@@ -96,12 +105,19 @@ export function syncCricketView(match) {
         autoStatusNote = `${inn1.battingCode} won by ${margin} ${margin === 1 ? 'run' : 'runs'}`;
       }
       rrr = '-';
+      isMatchOrInningsDone = true;
     } else {
       rrr = ((runsNeeded / ballsLeft) * 6).toFixed(2);
       autoStatusNote = `${inn2.battingCode} need ${runsNeeded} ${runsNeeded === 1 ? 'run' : 'runs'} in ${ballsLeft} ${ballsLeft === 1 ? 'ball' : 'balls'}`;
     }
   } else if (inn1.legalBalls >= maxOvers * 6 || inn1.wickets >= 10) {
     autoStatusNote = `Innings Break · Target ${target} (${maxOvers} ov)`;
+    isMatchOrInningsDone = true;
+  }
+
+  const isFreeHitActive = Boolean(activeInn.freeHit) && !isMatchOrInningsDone;
+  if (isFreeHitActive) {
+    autoStatusNote = `${autoStatusNote} · FREE HIT`;
   }
 
   const striker = activeInn.batters[activeInn.strikerIdx];
@@ -126,6 +142,7 @@ export function syncCricketView(match) {
         m: activeBowler.m || 0,
         r: activeBowler.r,
         w: activeBowler.w,
+        nb: activeBowler.nb || 0,
         econ: calcEcon(activeBowler.r, activeBowler.balls),
       }
     : null;
@@ -156,6 +173,7 @@ export function syncCricketView(match) {
         m: bw.m || 0,
         r: bw.r,
         w: bw.w,
+        nb: bw.nb || 0,
         econ: calcEcon(bw.r, bw.balls),
       })),
     }))
@@ -177,6 +195,7 @@ export function syncCricketView(match) {
     liveStrip: {
       crr,
       rrr,
+      freeHit: isFreeHitActive,
       partnership: `${activeInn.partnershipRuns} (${activeInn.partnershipBalls})`,
       recentBalls: activeInn.recentBalls,
       batters: liveBatters,
@@ -282,6 +301,8 @@ export function applyCricketBall(
   {
     type,
     runs = 0,
+    nbRunType = 'bat', // 'bat' | 'bye' | 'legbye'
+    extraType = 'NONE', // For WICKET off extra: 'NONE' | 'WIDE' | 'NOBALL'
     nextBatterName = '',
     dismissedSide = 'striker',
     dismissalType = 'Bowled',
@@ -290,61 +311,170 @@ export function applyCricketBall(
   const prevEngine = match._cricket;
   if (!prevEngine) return match;
 
-  // Save snapshot for Undo (last 12 balls)
+  // Save snapshot for Undo (last 20 balls)
   const snapshot = JSON.parse(
     JSON.stringify({
       currentInningsIdx: prevEngine.currentInningsIdx,
       inningsState: prevEngine.inningsState,
     }),
   );
-  const nextHistory = [...(prevEngine.history || []), snapshot].slice(-12);
+  const nextHistory = [...(prevEngine.history || []), snapshot].slice(-20);
 
   const inningsState = JSON.parse(JSON.stringify(prevEngine.inningsState));
   const inn = inningsState[prevEngine.currentInningsIdx];
+
+  // Backward-compatible defaults for older matches saved in Firestore
+  inn.extras = {
+    wd: inn.extras?.wd || 0,
+    nb: inn.extras?.nb || 0,
+    b: inn.extras?.b || 0,
+    lb: inn.extras?.lb || 0,
+  };
+  const wasFreeHit = Boolean(inn.freeHit);
+
   const striker = inn.batters[inn.strikerIdx];
   const bowler = inn.bowlers[inn.currentBowlerIdx];
+  bowler.nb = bowler.nb || 0;
 
   inn.needsNewBowler = false;
 
-  let ballBadge = String(runs);
+  const extraRuns = Math.max(0, Number(runs) || 0);
+  let ballBadge = String(extraRuns);
   let commentaryDetail =
-    runs === 0 ? 'Dot ball (0)' : `${runs} ${runs === 1 ? 'run' : 'runs'} (+${runs})`;
+    extraRuns === 0
+      ? 'Dot ball (0)'
+      : `${extraRuns} ${extraRuns === 1 ? 'run' : 'runs'} (+${extraRuns})`;
   let isLegal = true;
 
   if (type === 'WIDE') {
+    // Wide (+ optional bye/overthrow runs): NOT legal, NOT batter runs, Free Hit stays active
     isLegal = false;
-    const totalWide = 1 + runs;
+    const totalWide = 1 + extraRuns;
     inn.runs += totalWide;
     inn.extras.wd += totalWide;
     bowler.r += totalWide;
     inn.partnershipRuns += totalWide;
-    ballBadge = runs > 0 ? `WD+${runs}` : 'WD';
-    commentaryDetail = `WIDE (+${totalWide})`;
+    inn.freeHit = wasFreeHit;
+
+    ballBadge = extraRuns > 0 ? `WD+${extraRuns}` : 'WD';
+    commentaryDetail =
+      extraRuns > 0
+        ? `WIDE + ${extraRuns} extra ${extraRuns === 1 ? 'run' : 'runs'} (+${totalWide})`
+        : 'WIDE (+1)';
+    if (wasFreeHit) {
+      commentaryDetail += ' · FREE HIT CONTINUES';
+    }
   } else if (type === 'NOBALL') {
+    // No-Ball (+ optional bat runs or byes): NOT legal, sets/continues Free Hit
     isLegal = false;
-    const totalNb = 1 + runs;
+    const totalNb = 1 + extraRuns;
     inn.runs += totalNb;
     inn.extras.nb += 1;
-    striker.r += runs;
-    if (runs === 4) striker.fours += 1;
-    if (runs === 6) striker.sixes += 1;
-    bowler.r += totalNb;
+    bowler.nb += 1;
+    striker.b += 1; // Official law: no-ball counts as a ball faced by striker
     inn.partnershipRuns += totalNb;
-    ballBadge = runs > 0 ? `NB+${runs}` : 'NB';
-    commentaryDetail = runs > 0 ? `NO BALL + ${runs} runs (+${totalNb})` : 'NO BALL (+1)';
+    inn.freeHit = true;
+
+    if (nbRunType === 'bye' || nbRunType === 'legbye') {
+      // Only the 1-run NB penalty is charged to the bowler; extra runs go to Byes/Leg-Byes
+      bowler.r += 1;
+      if (nbRunType === 'bye') {
+        inn.extras.b += extraRuns;
+      } else {
+        inn.extras.lb += extraRuns;
+      }
+      const suffix = nbRunType === 'bye' ? 'b' : 'lb';
+      const label = nbRunType === 'bye' ? 'bye' : 'leg bye';
+      ballBadge = extraRuns > 0 ? `NB+${extraRuns}${suffix}` : 'NB';
+      commentaryDetail =
+        extraRuns > 0
+          ? `NO BALL + ${extraRuns} ${label}${extraRuns === 1 ? '' : 's'} (+${totalNb}) · FREE HIT NEXT`
+          : 'NO BALL (+1) · FREE HIT NEXT';
+    } else {
+      // Off the bat: batter gets runs + boundary credit, bowler gets 1 + runs
+      striker.r += extraRuns;
+      if (extraRuns === 4) striker.fours += 1;
+      if (extraRuns === 6) striker.sixes += 1;
+      bowler.r += totalNb;
+
+      ballBadge = extraRuns > 0 ? `NB+${extraRuns}` : 'NB';
+      commentaryDetail =
+        extraRuns > 0
+          ? `NO BALL + ${extraRuns} ${extraRuns === 1 ? 'run' : 'runs'} (+${totalNb}) · FREE HIT NEXT`
+          : 'NO BALL (+1) · FREE HIT NEXT';
+    }
+  } else if (type === 'BYE' || type === 'LEGBYE') {
+    // Byes / Leg-Byes: LEGAL delivery, clears Free Hit, NOT batter runs, NOT bowler runs conceded
+    isLegal = true;
+    inn.runs += extraRuns;
+    inn.legalBalls += 1;
+    striker.b += 1;
+    bowler.balls += 1;
+    inn.partnershipRuns += extraRuns;
+    inn.partnershipBalls += 1;
+    inn.freeHit = false;
+
+    if (type === 'BYE') {
+      inn.extras.b += extraRuns;
+      ballBadge = `${extraRuns}B`;
+      commentaryDetail = `${extraRuns} ${extraRuns === 1 ? 'Bye' : 'Byes'} (+${extraRuns})`;
+    } else {
+      inn.extras.lb += extraRuns;
+      ballBadge = `${extraRuns}LB`;
+      commentaryDetail = `${extraRuns} ${extraRuns === 1 ? 'Leg Bye' : 'Leg Byes'} (+${extraRuns})`;
+    }
+    if (wasFreeHit) {
+      commentaryDetail += ' · Free Hit';
+    }
   } else if (type === 'WICKET') {
     const outIdx =
       dismissedSide === 'nonStriker' ? inn.nonStrikerIdx : inn.strikerIdx;
     const outBatter = inn.batters[outIdx];
     const isRunOut = dismissalType === 'Run Out';
 
-    inn.wickets += 1;
-    inn.legalBalls += 1;
-    striker.b += 1;
-    bowler.balls += 1;
-    if (!isRunOut) {
-      bowler.w += 1;
+    if (extraType === 'WIDE') {
+      // Stumped or Run Out off a Wide (not a legal ball; Free Hit continues)
+      isLegal = false;
+      const totalWide = 1 + extraRuns;
+      inn.runs += totalWide;
+      inn.extras.wd += totalWide;
+      bowler.r += totalWide;
+      inn.freeHit = wasFreeHit;
+      if (!isRunOut) {
+        bowler.w += 1;
+      }
+      ballBadge = extraRuns > 0 ? `WD+${extraRuns}+W` : 'WD+W';
+    } else if (extraType === 'NOBALL') {
+      // Run Out off a No-Ball (not a legal ball; Free Hit next)
+      isLegal = false;
+      const totalNb = 1 + extraRuns;
+      inn.runs += totalNb;
+      inn.extras.nb += 1;
+      bowler.nb += 1;
+      striker.b += 1;
+      striker.r += extraRuns;
+      bowler.r += totalNb;
+      inn.freeHit = true;
+      ballBadge = extraRuns > 0 ? `NB+${extraRuns}+W` : 'NB+W';
+    } else {
+      // Legal delivery Wicket (clears Free Hit)
+      isLegal = true;
+      inn.legalBalls += 1;
+      striker.b += 1;
+      bowler.balls += 1;
+      inn.freeHit = false;
+      if (extraRuns > 0) {
+        inn.runs += extraRuns;
+        striker.r += extraRuns;
+        bowler.r += extraRuns;
+      }
+      if (!isRunOut) {
+        bowler.w += 1;
+      }
+      ballBadge = extraRuns > 0 ? `${extraRuns}+W` : 'W';
     }
+
+    inn.wickets += 1;
 
     const statusMap = {
       Bowled: `b ${bowler.name}`,
@@ -357,8 +487,10 @@ export function applyCricketBall(
     outBatter.out = true;
     outBatter.status = statusMap[dismissalType] || `b ${bowler.name}`;
 
-    ballBadge = 'W';
     commentaryDetail = `WICKET (${dismissalType})! ${outBatter.name} departs`;
+    if (extraType === 'NOBALL') commentaryDetail += ' · FREE HIT NEXT';
+    else if (extraType === 'WIDE' && wasFreeHit) commentaryDetail += ' · FREE HIT CONTINUES';
+
     inn.fallOfWickets.push(
       `${inn.wickets}-${inn.runs} (${outBatter.name}, ${formatOvers(inn.legalBalls)})`,
     );
@@ -385,26 +517,31 @@ export function applyCricketBall(
       }
     }
   } else {
-    // Standard legal run delivery (0, 1, 2, 3, 4, 6)
-    inn.runs += runs;
+    // Standard legal run delivery (0, 1, 2, 3, 4, 6) — clears Free Hit
+    isLegal = true;
+    inn.runs += extraRuns;
     inn.legalBalls += 1;
-    striker.r += runs;
+    striker.r += extraRuns;
     striker.b += 1;
-    if (runs === 4) {
+    if (extraRuns === 4) {
       striker.fours += 1;
       commentaryDetail = 'FOUR! (+4)';
-    } else if (runs === 6) {
+    } else if (extraRuns === 6) {
       striker.sixes += 1;
       commentaryDetail = 'SIX! (+6)';
     }
+    if (wasFreeHit) {
+      commentaryDetail += ' · Free Hit';
+    }
     bowler.balls += 1;
-    bowler.r += runs;
-    inn.partnershipRuns += runs;
+    bowler.r += extraRuns;
+    inn.partnershipRuns += extraRuns;
     inn.partnershipBalls += 1;
+    inn.freeHit = false;
   }
 
-  // Auto strike swap on odd runs (1, 3, 5)
-  if (runs % 2 === 1) {
+  // Auto strike swap on odd runs (1, 3, 5) — applies to legal runs, NB runs, Wide extra runs, Byes/Leg-Byes
+  if (extraRuns % 2 === 1) {
     const tmp = inn.strikerIdx;
     inn.strikerIdx = inn.nonStrikerIdx;
     inn.nonStrikerIdx = tmp;
@@ -417,7 +554,11 @@ export function applyCricketBall(
   const isInningsOver =
     inn.wickets >= 10 || inn.legalBalls >= prevEngine.maxOvers * 6 || isChased;
 
-  // Auto strike swap + prompt for next bowler at end of every over
+  if (isInningsOver) {
+    inn.freeHit = false;
+  }
+
+  // Auto strike swap + prompt for next bowler at end of every 6-legal-ball over
   if (isLegal && inn.legalBalls > 0 && inn.legalBalls % 6 === 0) {
     const tmp = inn.strikerIdx;
     inn.strikerIdx = inn.nonStrikerIdx;
@@ -458,6 +599,7 @@ export function selectCricketBowler(match, { bowlerIdx = null, newBowlerName = '
   const inningsState = JSON.parse(JSON.stringify(engine.inningsState));
   const inn = inningsState[engine.currentInningsIdx];
 
+  // Switching bowler mid-over preserves inn.legalBalls (remaining balls in current over) and inn.freeHit
   if (typeof bowlerIdx === 'number' && inn.bowlers[bowlerIdx]) {
     inn.currentBowlerIdx = bowlerIdx;
     inn.needsNewBowler = false;
@@ -469,7 +611,7 @@ export function selectCricketBowler(match, { bowlerIdx = null, newBowlerName = '
     if (existingIdx >= 0) {
       inn.currentBowlerIdx = existingIdx;
     } else {
-      inn.bowlers.push({ name: clean, balls: 0, m: 0, r: 0, w: 0 });
+      inn.bowlers.push({ name: clean, balls: 0, m: 0, r: 0, w: 0, nb: 0 });
       inn.currentBowlerIdx = inn.bowlers.length - 1;
     }
     inn.needsNewBowler = false;

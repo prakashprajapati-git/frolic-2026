@@ -110,10 +110,16 @@ export default function Admin() {
   const [nonStrikerInput, setNonStrikerInput] = useState('');
   const [bowlerInput, setBowlerInput] = useState('');
 
+  const [activeExtraDrawer, setActiveExtraDrawer] = useState(null); // null | 'NOBALL' | 'WIDE' | 'BYE'
+  const [nbRunType, setNbRunType] = useState('bat'); // 'bat' | 'bye' | 'legbye'
+  const [byeType, setByeType] = useState('BYE'); // 'BYE' | 'LEGBYE'
+
   const [newBowlerName, setNewBowlerName] = useState('');
   const [wicketModalOpen, setWicketModalOpen] = useState(false);
   const [wicketSide, setWicketSide] = useState('striker');
   const [wicketType, setWicketType] = useState('Bowled');
+  const [wicketExtraType, setWicketExtraType] = useState('NONE'); // 'NONE' | 'WIDE' | 'NOBALL'
+  const [wicketRuns, setWicketRuns] = useState(0);
   const [newBatterName, setNewBatterName] = useState('');
 
   const [secondInnOpen, setSecondInnOpen] = useState(false);
@@ -233,6 +239,19 @@ export default function Admin() {
     );
   }, [activeCricketInn, activeMatch]);
 
+  const isFreeHitActive = Boolean(activeCricketInn?.freeHit) && !isCricketInningsComplete;
+  const ballsInCurrentOver = activeCricketInn ? activeCricketInn.legalBalls % 6 : 0;
+  const ballsLeftInOver = ballsInCurrentOver === 0 ? 6 : 6 - ballsInCurrentOver;
+  const isMidOver = ballsInCurrentOver > 0 && !isCricketInningsComplete;
+  const activeBowlerNbCount = activeBowler?.nb || 0;
+
+  const allowedDismissalTypes = useMemo(() => {
+    if (wicketExtraType === 'NOBALL') return ['Run Out'];
+    if (wicketExtraType === 'WIDE') return ['Stumped', 'Run Out'];
+    if (isFreeHitActive) return ['Run Out'];
+    return DISMISSAL_TYPES;
+  }, [wicketExtraType, isFreeHitActive]);
+
   // Keep rename inputs 100% synced whenever striker, non-striker, bowler, or match changes
   useEffect(() => {
     setStrikerInput(activeStriker?.name || '');
@@ -249,12 +268,17 @@ export default function Admin() {
     activeBowler?.name,
   ]);
 
-  // Close transient modals & sync active Basketball squad when switching match
+  // Close transient modals & drawers when switching match
   useEffect(() => {
     setWicketModalOpen(false);
+    setActiveExtraDrawer(null);
     setSecondInnOpen(false);
     setEditNamesOpen(false);
     setNewBowlerName('');
+    setNbRunType('bat');
+    setByeType('BYE');
+    setWicketExtraType('NONE');
+    setWicketRuns(0);
     if (activeMatch?.teamA?.code) {
       setBballScorerSquad(activeMatch.teamA.code);
     }
@@ -371,22 +395,61 @@ export default function Admin() {
     await commitMatches(updated, 'Match removed');
   };
 
+  const handleOpenWicketModal = () => {
+    setActiveExtraDrawer(null);
+    setWicketExtraType('NONE');
+    setWicketRuns(0);
+    setWicketSide('striker');
+    setWicketType(isFreeHitActive ? 'Run Out' : 'Bowled');
+    setNewBatterName('');
+    setWicketModalOpen(true);
+  };
+
+  const handleSelectWicketExtraType = (nextExtra) => {
+    setWicketExtraType(nextExtra);
+    if (nextExtra === 'NOBALL') {
+      setWicketType('Run Out');
+    } else if (nextExtra === 'WIDE') {
+      if (wicketType !== 'Stumped' && wicketType !== 'Run Out') {
+        setWicketType('Stumped');
+      }
+    } else if (isFreeHitActive) {
+      setWicketType('Run Out');
+    }
+  };
+
   const handleConfirmWicket = (e) => {
     e.preventDefault();
+    const safeDismissal = allowedDismissalTypes.includes(wicketType)
+      ? wicketType
+      : allowedDismissalTypes[0];
+
     updateActiveMatch(
       (m) =>
         applyCricketBall(m, {
           type: 'WICKET',
+          runs: wicketRuns,
+          extraType: wicketExtraType,
           dismissedSide: wicketSide,
-          dismissalType: wicketType,
+          dismissalType: safeDismissal,
           nextBatterName: newBatterName,
         }),
-      'Wicket recorded live ✓',
+      wicketExtraType === 'NOBALL'
+        ? 'Wicket on No-Ball recorded · FREE HIT next ✓'
+        : 'Wicket recorded live ✓',
     );
     setWicketModalOpen(false);
     setNewBatterName('');
     setWicketSide('striker');
     setWicketType('Bowled');
+    setWicketExtraType('NONE');
+    setWicketRuns(0);
+  };
+
+  const handleRecordExtra = (payload, toastMsg) => {
+    updateActiveMatch((m) => applyCricketBall(m, payload), toastMsg);
+    setActiveExtraDrawer(null);
+    setNbRunType('bat');
   };
 
   const handleAddNewBowler = (e) => {
@@ -623,6 +686,9 @@ export default function Admin() {
     [firstSquad, secondSquad],
   );
 
+  const padDisabled =
+    busy || Boolean(activeCricketInn?.needsNewBowler) || isCricketInningsComplete;
+
   return (
     <div className="frolic-admin min-h-screen bg-[#0c0908] pb-20 pt-24 text-[#fbeee0]">
       {/* Scoped overrides so public/spirit.css never breaks admin buttons/inputs */}
@@ -675,6 +741,7 @@ export default function Admin() {
           white-space: nowrap;
           cursor: pointer;
         }
+        .frolic-admin .adm-tab:disabled { opacity: 0.32; cursor: not-allowed; }
         .frolic-admin .adm-tab-active {
           background: #e0341f;
           border-color: #e0341f;
@@ -733,6 +800,7 @@ export default function Admin() {
           font-size: 18px;
           font-weight: 800;
           cursor: pointer;
+          transition: background 120ms ease, border-color 120ms ease, transform 80ms ease;
         }
         .frolic-admin .adm-ball-btn:active { transform: scale(0.95); }
         .frolic-admin .adm-ball-btn:disabled { opacity: 0.35; cursor: not-allowed; }
@@ -1063,13 +1131,26 @@ export default function Admin() {
                                     </span>
                                     <span className="font-mono text-[13px] text-[#fde68a]">
                                       {formatOvers(activeBowler?.balls || 0)} ov · {activeBowler?.w || 0}/{activeBowler?.r || 0}
+                                      {activeBowlerNbCount > 0 ? ` · ${activeBowlerNbCount} NB` : ''}
                                     </span>
                                   </div>
-                                  <p className="mt-2 text-[11px] text-[#fbeee0]/55">
-                                    Auto-rotates strike on 1, 3 &amp; end of over.
+                                  <p className="mt-2 text-[11px] text-[#fbeee0]/60">
+                                    {isMidOver
+                                      ? `${ballsLeftInOver} legal ${ballsLeftInOver === 1 ? 'ball' : 'balls'} left in this over · Switch bowler below anytime to finish over.`
+                                      : 'Auto-rotates strike on odd runs & end of over.'}
                                   </p>
                                 </div>
                               </div>
+
+                              {/* Bowler No-Ball Warning (Mid-over replacement reminder) */}
+                              {activeBowlerNbCount >= 2 && !isCricketInningsComplete && (
+                                <div className="rounded border border-[#e0341f]/60 bg-[#24100d] px-3.5 py-2.5 text-[12px] text-[#fca5a5]">
+                                  <strong>⚠ {activeBowler?.name} has bowled {activeBowlerNbCount} No-Balls.</strong>{' '}
+                                  If removed from the attack by the umpire, select or add a replacement bowler in{' '}
+                                  <strong>Bowler History</strong> below — the remaining{' '}
+                                  <strong>{ballsLeftInOver} {ballsLeftInOver === 1 ? 'ball' : 'balls'}</strong> of this over will continue cleanly.
+                                </div>
+                              )}
 
                               {/* Inline Rename Panel (Always synced to current striker/non-striker/bowler) */}
                               {editNamesOpen && (
@@ -1137,6 +1218,23 @@ export default function Admin() {
                                 </div>
                               )}
 
+                              {/* FREE HIT ACTIVE BANNER */}
+                              {isFreeHitActive && (
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border-2 border-[#f5b942] bg-[#261a08] px-4 py-3">
+                                  <div className="flex items-center gap-2.5">
+                                    <span className="rounded bg-[#f5b942] px-2 py-0.5 font-helvetica text-[11px] font-black uppercase tracking-[0.12em] text-[#0c0908]">
+                                      ⚡ FREE HIT
+                                    </span>
+                                    <span className="text-[13px] font-bold text-[#fde68a]">
+                                      Next legal ball is a Free Hit
+                                    </span>
+                                  </div>
+                                  <span className="text-[11px] text-[#fbeee0]/75">
+                                    Wide / No-Ball keeps Free Hit active · Only Run Out applies
+                                  </span>
+                                </div>
+                              )}
+
                               {/* END OF OVER — SELECT NEXT BOWLER PROMPT */}
                               {activeCricketInn.needsNewBowler && !isCricketInningsComplete && (
                                 <div className="space-y-3 rounded-md border-2 border-[#f5b942] bg-[#1f160a] p-4">
@@ -1194,6 +1292,199 @@ export default function Admin() {
                                 </div>
                               )}
 
+                              {/* NO-BALL (+ RUNS) DRAWER */}
+                              {activeExtraDrawer === 'NOBALL' && !padDisabled && (
+                                <div className="space-y-3 rounded-md border-2 border-[#f5b942] bg-[#1e150a] p-4">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="font-helvetica text-[11px] font-bold uppercase tracking-[0.14em] text-[#fde68a]">
+                                      ● NO-BALL (+1 PENALTY) — TAP RUNS ON THIS DELIVERY
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveExtraDrawer(null)}
+                                      className="adm-btn"
+                                      style={{ padding: '4px 10px', fontSize: '10px' }}
+                                    >
+                                      Close
+                                    </button>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center gap-2">
+                                    <span className="text-[11px] uppercase text-[#fbeee0]/65">
+                                      Runs Source:
+                                    </span>
+                                    {[
+                                      { id: 'bat', label: 'Off Bat' },
+                                      { id: 'bye', label: 'Byes' },
+                                      { id: 'legbye', label: 'Leg-Byes' },
+                                    ].map((opt) => (
+                                      <button
+                                        key={opt.id}
+                                        type="button"
+                                        onClick={() => setNbRunType(opt.id)}
+                                        className={`adm-tab ${nbRunType === opt.id ? 'adm-tab-active' : ''}`}
+                                        style={{ padding: '6px 12px' }}
+                                      >
+                                        {opt.label}
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                                    {(nbRunType === 'bat' ? [0, 1, 2, 3, 4, 6] : [0, 1, 2, 3, 4]).map((r) => (
+                                      <button
+                                        key={r}
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          handleRecordExtra(
+                                            { type: 'NOBALL', runs: r, nbRunType },
+                                            r > 0
+                                              ? `No-Ball + ${r} (+${1 + r}) · FREE HIT next ✓`
+                                              : 'No-Ball (+1) · FREE HIT next ✓',
+                                          )
+                                        }
+                                        className="adm-btn adm-btn-gold flex-col"
+                                        style={{ padding: '10px 6px', lineHeight: 1.15 }}
+                                      >
+                                        <span className="text-[14px] font-black">
+                                          {r === 0 ? 'NB + 0' : `NB + ${r}`}
+                                        </span>
+                                        <span className="text-[10px] font-semibold opacity-75">
+                                          +{1 + r} {1 + r === 1 ? 'run' : 'runs'}
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  <p className="text-[11px] text-[#fbeee0]/70">
+                                    Does <strong>not</strong> count as a legal ball in the over · Automatically activates <strong>FREE HIT</strong> for the next ball.
+                                  </p>
+                                </div>
+                              )}
+
+                              {/* WIDE (+ EXTRA RUNS) DRAWER */}
+                              {activeExtraDrawer === 'WIDE' && !padDisabled && (
+                                <div className="space-y-3 rounded-md border-2 border-[#38bdf8]/70 bg-[#0b1821] p-4">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="font-helvetica text-[11px] font-bold uppercase tracking-[0.14em] text-[#7dd3fc]">
+                                      ● WIDE (+1 PENALTY) — TAP EXTRA RUNS TAKEN
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveExtraDrawer(null)}
+                                      className="adm-btn"
+                                      style={{ padding: '4px 10px', fontSize: '10px' }}
+                                    >
+                                      Close
+                                    </button>
+                                  </div>
+
+                                  <div className="grid grid-cols-3 gap-2 sm:grid-cols-5">
+                                    {[0, 1, 2, 3, 4].map((r) => (
+                                      <button
+                                        key={r}
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          handleRecordExtra(
+                                            { type: 'WIDE', runs: r },
+                                            r > 0
+                                              ? `Wide + ${r} (+${1 + r})${isFreeHitActive ? ' · FREE HIT continues' : ''} ✓`
+                                              : `Wide (+1)${isFreeHitActive ? ' · FREE HIT continues' : ''} ✓`,
+                                          )
+                                        }
+                                        className="adm-btn flex-col"
+                                        style={{
+                                          borderColor: '#38bdf8',
+                                          background: 'rgba(56, 189, 248, 0.14)',
+                                          padding: '10px 6px',
+                                          lineHeight: 1.15,
+                                        }}
+                                      >
+                                        <span className="text-[14px] font-black text-[#e0f2fe]">
+                                          {r === 0 ? 'WD' : `WD + ${r}`}
+                                        </span>
+                                        <span className="text-[10px] text-[#7dd3fc]">
+                                          +{1 + r} {1 + r === 1 ? 'run' : 'runs'}
+                                        </span>
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  <p className="text-[11px] text-[#fbeee0]/70">
+                                    Not counted as a legal ball or batter runs · Swaps strike on +1 / +3
+                                    {isFreeHitActive ? ' · Keeps FREE HIT active.' : '.'}
+                                  </p>
+                                </div>
+                              )}
+
+                              {/* BYES / LEG-BYES DRAWER */}
+                              {activeExtraDrawer === 'BYE' && !padDisabled && (
+                                <div className="space-y-3 rounded-md border-2 border-[#a78bfa]/70 bg-[#171124] p-4">
+                                  <div className="flex flex-wrap items-center justify-between gap-2">
+                                    <p className="font-helvetica text-[11px] font-bold uppercase tracking-[0.14em] text-[#c4b5fd]">
+                                      ● BYES / LEG-BYES — LEGAL DELIVERY (NOT BATTER RUNS)
+                                    </p>
+                                    <button
+                                      type="button"
+                                      onClick={() => setActiveExtraDrawer(null)}
+                                      className="adm-btn"
+                                      style={{ padding: '4px 10px', fontSize: '10px' }}
+                                    >
+                                      Close
+                                    </button>
+                                  </div>
+
+                                  <div className="flex flex-wrap gap-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setByeType('BYE')}
+                                      className={`adm-tab ${byeType === 'BYE' ? 'adm-tab-active' : ''}`}
+                                      style={{ padding: '6px 12px' }}
+                                    >
+                                      Byes (B)
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => setByeType('LEGBYE')}
+                                      className={`adm-tab ${byeType === 'LEGBYE' ? 'adm-tab-active' : ''}`}
+                                      style={{ padding: '6px 12px' }}
+                                    >
+                                      Leg-Byes (LB)
+                                    </button>
+                                  </div>
+
+                                  <div className="grid grid-cols-4 gap-2">
+                                    {[1, 2, 3, 4].map((r) => (
+                                      <button
+                                        key={r}
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() =>
+                                          handleRecordExtra(
+                                            { type: byeType, runs: r },
+                                            `${r} ${byeType === 'BYE' ? (r === 1 ? 'Bye' : 'Byes') : (r === 1 ? 'Leg-Bye' : 'Leg-Byes')} recorded ✓`,
+                                          )
+                                        }
+                                        className="adm-btn"
+                                        style={{
+                                          borderColor: '#a78bfa',
+                                          background: 'rgba(167, 139, 250, 0.14)',
+                                          fontSize: '14px',
+                                        }}
+                                      >
+                                        {r}{byeType === 'BYE' ? 'B' : 'LB'}
+                                      </button>
+                                    ))}
+                                  </div>
+
+                                  <p className="text-[11px] text-[#fbeee0]/70">
+                                    Counts as <strong>1 legal ball</strong> in the over · Not added to batter runs or bowler runs conceded.
+                                  </p>
+                                </div>
+                              )}
+
                               {/* WICKET MODAL / INLINE PANEL */}
                               {wicketModalOpen && (
                                 <form
@@ -1203,6 +1494,34 @@ export default function Admin() {
                                   <p className="font-helvetica text-[11px] font-bold uppercase tracking-[0.14em] text-[#fca5a5]">
                                     ● RECORD WICKET #{activeCricketInn.wickets + 1}
                                   </p>
+
+                                  {isFreeHitActive && (
+                                    <p className="rounded border border-[#f5b942]/60 bg-[#291d08] px-3 py-2 text-[12px] font-semibold text-[#fde68a]">
+                                      ⚡ Free Hit is active — Bowled / Caught / LBW are not out. Select Run Out (or Stumped if off a Wide).
+                                    </p>
+                                  )}
+
+                                  <div>
+                                    <label className="mb-1.5 block text-[11px] uppercase text-[#fbeee0]/70">
+                                      Delivery Type
+                                    </label>
+                                    <div className="flex flex-wrap gap-2">
+                                      {[
+                                        { id: 'NONE', label: 'Legal Ball' },
+                                        { id: 'WIDE', label: 'Off Wide (+1)' },
+                                        { id: 'NOBALL', label: 'Off No-Ball (+1)' },
+                                      ].map((opt) => (
+                                        <button
+                                          key={opt.id}
+                                          type="button"
+                                          onClick={() => handleSelectWicketExtraType(opt.id)}
+                                          className={`adm-tab ${wicketExtraType === opt.id ? 'adm-tab-active' : ''}`}
+                                        >
+                                          {opt.label}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
 
                                   <div>
                                     <label className="mb-1.5 block text-[11px] uppercase text-[#fbeee0]/70">
@@ -1231,18 +1550,42 @@ export default function Admin() {
                                       Dismissal Type
                                     </label>
                                     <div className="flex flex-wrap gap-2">
-                                      {DISMISSAL_TYPES.map((dt) => (
-                                        <button
-                                          key={dt}
-                                          type="button"
-                                          onClick={() => setWicketType(dt)}
-                                          className={`adm-tab ${wicketType === dt ? 'adm-tab-active' : ''}`}
-                                        >
-                                          {dt}
-                                        </button>
-                                      ))}
+                                      {DISMISSAL_TYPES.map((dt) => {
+                                        const isAllowed = allowedDismissalTypes.includes(dt);
+                                        return (
+                                          <button
+                                            key={dt}
+                                            type="button"
+                                            disabled={!isAllowed}
+                                            onClick={() => setWicketType(dt)}
+                                            className={`adm-tab ${wicketType === dt ? 'adm-tab-active' : ''}`}
+                                          >
+                                            {dt}
+                                          </button>
+                                        );
+                                      })}
                                     </div>
                                   </div>
+
+                                  {(wicketType === 'Run Out' || wicketExtraType !== 'NONE') && (
+                                    <div>
+                                      <label className="mb-1.5 block text-[11px] uppercase text-[#fbeee0]/70">
+                                        Completed Runs on This Ball
+                                      </label>
+                                      <div className="flex flex-wrap gap-2">
+                                        {[0, 1, 2, 3].map((r) => (
+                                          <button
+                                            key={r}
+                                            type="button"
+                                            onClick={() => setWicketRuns(r)}
+                                            className={`adm-tab ${wicketRuns === r ? 'adm-tab-active' : ''}`}
+                                          >
+                                            {r}
+                                          </button>
+                                        ))}
+                                      </div>
+                                    </div>
+                                  )}
 
                                   {activeCricketInn.wickets < 9 && (
                                     <div>
@@ -1370,129 +1713,148 @@ export default function Admin() {
                                 ))}
                               </div>
 
-                              {/* 1-Tap Ball Pad */}
-                              <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
-                                {[0, 1, 2, 3].map((r) => (
+                              {/* 1-Tap Ball Pad (2 clean rows + dedicated Undo bar) */}
+                              <div className="space-y-2.5">
+                                <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-5">
+                                  {[0, 1, 2, 3].map((r) => (
+                                    <button
+                                      key={r}
+                                      type="button"
+                                      disabled={padDisabled}
+                                      onClick={() => {
+                                        setActiveExtraDrawer(null);
+                                        setWicketModalOpen(false);
+                                        updateActiveMatch((m) =>
+                                          applyCricketBall(m, { type: 'RUN', runs: r }),
+                                        );
+                                      }}
+                                      className="adm-ball-btn"
+                                    >
+                                      {r}
+                                    </button>
+                                  ))}
                                   <button
-                                    key={r}
                                     type="button"
-                                    disabled={
-                                      busy ||
-                                      activeCricketInn.needsNewBowler ||
-                                      isCricketInningsComplete
-                                    }
-                                    onClick={() =>
+                                    disabled={padDisabled}
+                                    onClick={() => {
+                                      setActiveExtraDrawer(null);
+                                      setWicketModalOpen(false);
                                       updateActiveMatch((m) =>
-                                        applyCricketBall(m, { type: 'RUN', runs: r }),
-                                      )
-                                    }
+                                        applyCricketBall(m, { type: 'RUN', runs: 4 }),
+                                      );
+                                    }}
                                     className="adm-ball-btn"
+                                    style={{ borderColor: '#fbeee0', background: 'rgba(251,238,224,0.16)' }}
                                   >
-                                    {r}
+                                    4
                                   </button>
-                                ))}
-                                <button
-                                  type="button"
-                                  disabled={
-                                    busy ||
-                                    activeCricketInn.needsNewBowler ||
-                                    isCricketInningsComplete
-                                  }
-                                  onClick={() =>
-                                    updateActiveMatch((m) =>
-                                      applyCricketBall(m, { type: 'RUN', runs: 4 }),
-                                    )
-                                  }
-                                  className="adm-ball-btn"
-                                  style={{ borderColor: '#fbeee0', background: 'rgba(251,238,224,0.16)' }}
-                                >
-                                  4
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={
-                                    busy ||
-                                    activeCricketInn.needsNewBowler ||
-                                    isCricketInningsComplete
-                                  }
-                                  onClick={() =>
-                                    updateActiveMatch((m) =>
-                                      applyCricketBall(m, { type: 'RUN', runs: 6 }),
-                                    )
-                                  }
-                                  className="adm-ball-btn"
-                                  style={{ background: '#f5b942', color: '#0c0908', borderColor: '#f5b942' }}
-                                >
-                                  6
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={
-                                    busy ||
-                                    activeCricketInn.needsNewBowler ||
-                                    isCricketInningsComplete
-                                  }
-                                  onClick={() => setWicketModalOpen(true)}
-                                  className="adm-ball-btn"
-                                  style={{ background: '#e0341f', borderColor: '#e0341f' }}
-                                >
-                                  W
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={
-                                    busy ||
-                                    activeCricketInn.needsNewBowler ||
-                                    isCricketInningsComplete
-                                  }
-                                  onClick={() =>
-                                    updateActiveMatch((m) =>
-                                      applyCricketBall(m, { type: 'WIDE', runs: 0 }),
-                                    )
-                                  }
-                                  className="adm-ball-btn"
-                                  style={{ fontSize: '14px' }}
-                                >
-                                  WD
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={
-                                    busy ||
-                                    activeCricketInn.needsNewBowler ||
-                                    isCricketInningsComplete
-                                  }
-                                  onClick={() =>
-                                    updateActiveMatch((m) =>
-                                      applyCricketBall(m, { type: 'NOBALL', runs: 0 }),
-                                    )
-                                  }
-                                  className="adm-ball-btn"
-                                  style={{ fontSize: '14px' }}
-                                >
-                                  NB
-                                </button>
+                                  <button
+                                    type="button"
+                                    disabled={padDisabled}
+                                    onClick={() => {
+                                      setActiveExtraDrawer(null);
+                                      setWicketModalOpen(false);
+                                      updateActiveMatch((m) =>
+                                        applyCricketBall(m, { type: 'RUN', runs: 6 }),
+                                      );
+                                    }}
+                                    className="adm-ball-btn"
+                                    style={{ background: '#f5b942', color: '#0c0908', borderColor: '#f5b942' }}
+                                  >
+                                    6
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={padDisabled}
+                                    onClick={handleOpenWicketModal}
+                                    className="adm-ball-btn"
+                                    style={{ background: '#e0341f', borderColor: '#e0341f' }}
+                                  >
+                                    W
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={padDisabled}
+                                    onClick={() => {
+                                      setWicketModalOpen(false);
+                                      setActiveExtraDrawer((prev) => (prev === 'WIDE' ? null : 'WIDE'));
+                                    }}
+                                    className="adm-ball-btn"
+                                    style={{
+                                      fontSize: '14px',
+                                      borderColor: activeExtraDrawer === 'WIDE' ? '#38bdf8' : undefined,
+                                      background:
+                                        activeExtraDrawer === 'WIDE'
+                                          ? 'rgba(56, 189, 248, 0.22)'
+                                          : undefined,
+                                    }}
+                                  >
+                                    WD +
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={padDisabled}
+                                    onClick={() => {
+                                      setWicketModalOpen(false);
+                                      setNbRunType('bat');
+                                      setActiveExtraDrawer((prev) => (prev === 'NOBALL' ? null : 'NOBALL'));
+                                    }}
+                                    className="adm-ball-btn"
+                                    style={{
+                                      fontSize: '14px',
+                                      borderColor: activeExtraDrawer === 'NOBALL' ? '#f5b942' : undefined,
+                                      background:
+                                        activeExtraDrawer === 'NOBALL'
+                                          ? 'rgba(245, 185, 66, 0.22)'
+                                          : undefined,
+                                    }}
+                                  >
+                                    NB +
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={padDisabled}
+                                    onClick={() => {
+                                      setWicketModalOpen(false);
+                                      setActiveExtraDrawer((prev) => (prev === 'BYE' ? null : 'BYE'));
+                                    }}
+                                    className="adm-ball-btn"
+                                    style={{
+                                      fontSize: '13px',
+                                      borderColor: activeExtraDrawer === 'BYE' ? '#a78bfa' : undefined,
+                                      background:
+                                        activeExtraDrawer === 'BYE'
+                                          ? 'rgba(167, 139, 250, 0.22)'
+                                          : undefined,
+                                    }}
+                                  >
+                                    B / LB
+                                  </button>
+                                </div>
+
                                 <button
                                   type="button"
                                   disabled={busy || !activeMatch._cricket.history?.length}
-                                  onClick={() =>
+                                  onClick={() => {
+                                    setActiveExtraDrawer(null);
+                                    setWicketModalOpen(false);
                                     updateActiveMatch(
                                       (m) => undoCricketBall(m),
                                       'Last ball undone ✓',
-                                    )
-                                  }
-                                  className="adm-ball-btn"
-                                  style={{ fontSize: '13px', borderColor: '#e0341f', color: '#fca5a5' }}
+                                    );
+                                  }}
+                                  className="adm-btn adm-btn-danger w-full"
                                 >
-                                  ↶ UNDO
+                                  ↶ Undo Last Ball ({activeMatch._cricket.history?.length || 0} saved)
                                 </button>
                               </div>
 
-                              {/* Bowler History & Manual Bowler Switcher (Always Accessible) */}
+                              {/* Bowler History & Mid-Over / Manual Bowler Switcher (Always Accessible) */}
                               <div className="space-y-3 rounded border border-[#fbeee0]/12 bg-[#0c0806]/90 p-4">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <span className="font-helvetica text-[11px] font-bold uppercase tracking-[0.12em] text-[#fbeee0]/70">
-                                    Bowler History ({activeCricketInn.bowlers.length}) — Tap to Select
+                                    Bowler History ({activeCricketInn.bowlers.length}) — Tap to Switch
+                                    {isMidOver ? ` (${ballsLeftInOver} left in over)` : ''}
                                   </span>
                                   {activeMatch._cricket.currentInningsIdx === 0 && !isCricketInningsComplete && (
                                     <button
@@ -1509,6 +1871,7 @@ export default function Admin() {
                                 <div className="flex flex-wrap gap-2">
                                   {activeCricketInn.bowlers.map((bw, idx) => {
                                     const isCurrent = idx === activeCricketInn.currentBowlerIdx;
+                                    const bwNb = bw.nb || 0;
                                     return (
                                       <button
                                         key={`${bw.name}-${idx}`}
@@ -1521,7 +1884,8 @@ export default function Admin() {
                                         }
                                         className={`adm-tab ${isCurrent ? 'adm-tab-active' : ''}`}
                                       >
-                                        {bw.name} ({formatOvers(bw.balls)} ov · {bw.w}/{bw.r})
+                                        {bw.name} ({formatOvers(bw.balls)} ov · {bw.w}/{bw.r}
+                                        {bwNb > 0 ? ` · ${bwNb} NB` : ''})
                                       </button>
                                     );
                                   })}
@@ -1533,7 +1897,7 @@ export default function Admin() {
                                       type="text"
                                       value={newBowlerName}
                                       onChange={(e) => setNewBowlerName(e.target.value)}
-                                      placeholder="Add another bowler by name..."
+                                      placeholder="Add or replace bowler mid-over..."
                                       className="adm-input max-w-[260px]"
                                     />
                                     <button type="submit" className="adm-btn">
