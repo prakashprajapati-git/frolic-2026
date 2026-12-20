@@ -35,22 +35,30 @@ export default function Header({ onOpenMenu, menuOpen }) {
 
       {!isFeed && (
         <Link to="/feed" className="frolic-feed-cta">
-          <span aria-hidden="true" className="frolic-feed-star">
-            ✦
+          <span aria-hidden="true" className="frolic-feed-beam" />
+          <span className="frolic-feed-inner">
+            <span aria-hidden="true" className="frolic-feed-accent" />
+            <span aria-hidden="true" className="frolic-feed-sheen" />
+            <span aria-hidden="true" className="frolic-feed-star">
+              ✦
+            </span>
+            <span className="frolic-btn-label">CAMPUS FEED</span>
           </span>
-          <span className="frolic-btn-label">CAMPUS FEED</span>
         </Link>
       )}
 
       {!isLeaderboard && (
         <Link to="/leaderboard" className="frolic-lb-cta">
+          <span aria-hidden="true" className="frolic-lb-sheen" />
           <svg
             viewBox="0 0 24 24"
             fill="#e0341f"
             aria-hidden="true"
             className="frolic-lb-icon"
           >
-            <path d="M5 19h4v-7H5v7zm5 0h4V5h-4v14zm5 0h4v-10h-4v10z" />
+            <rect className="frolic-lb-bar frolic-lb-bar-1" x="5" y="12" width="4" height="7" rx="0.5" />
+            <rect className="frolic-lb-bar frolic-lb-bar-2" x="10" y="5" width="4" height="14" rx="0.5" />
+            <rect className="frolic-lb-bar frolic-lb-bar-3" x="15" y="9" width="4" height="10" rx="0.5" />
           </svg>
           <span className="frolic-btn-label">LEADERBOARD</span>
         </Link>
@@ -79,6 +87,10 @@ export default function Header({ onOpenMenu, menuOpen }) {
           0% { transform: translate(-50%, -50%) rotate(0deg); }
           100% { transform: translate(-50%, -50%) rotate(360deg); }
         }
+        @keyframes frolic-beam-spin-reverse {
+          0% { transform: translate(-50%, -50%) rotate(360deg); }
+          100% { transform: translate(-50%, -50%) rotate(0deg); }
+        }
         @keyframes frolic-live-glow {
           0%, 100% {
             box-shadow: 0 0 12px rgba(224, 52, 31, 0.45), 0 0 26px rgba(224, 52, 31, 0.18);
@@ -87,15 +99,43 @@ export default function Header({ onOpenMenu, menuOpen }) {
             box-shadow: 0 0 22px rgba(224, 52, 31, 0.78), 0 0 40px rgba(245, 185, 66, 0.34);
           }
         }
+        @keyframes frolic-feed-glow {
+          0%, 100% {
+            box-shadow: 0 0 8px rgba(245, 185, 66, 0.18), 0 0 18px rgba(245, 185, 66, 0.08);
+          }
+          50% {
+            box-shadow: 0 0 16px rgba(245, 185, 66, 0.42), 0 0 30px rgba(245, 185, 66, 0.18);
+          }
+        }
+        @keyframes frolic-lb-glow {
+          0%, 100% {
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(251, 238, 224, 0.35);
+          }
+          50% {
+            box-shadow: 0 4px 18px rgba(251, 238, 224, 0.32), 0 0 22px rgba(245, 185, 66, 0.24);
+          }
+        }
         @keyframes frolic-sheen-sweep {
           0% { transform: translateX(-160%) skewX(-22deg); opacity: 0; }
           12% { opacity: 1; }
-          36% { transform: translateX(260%) skewX(-22deg); opacity: 0; }
-          100% { transform: translateX(260%) skewX(-22deg); opacity: 0; }
+          36% { transform: translateX(280%) skewX(-22deg); opacity: 0; }
+          100% { transform: translateX(280%) skewX(-22deg); opacity: 0; }
         }
         @keyframes frolic-dot-ping {
           0% { transform: scale(1); opacity: 0.85; }
           75%, 100% { transform: scale(2.4); opacity: 0; }
+        }
+        @keyframes frolic-star-twinkle {
+          0%, 100% { transform: scale(1) rotate(0deg); opacity: 0.85; }
+          50% { transform: scale(1.28) rotate(22deg); opacity: 1; text-shadow: 0 0 8px rgba(245, 185, 66, 0.9); }
+        }
+        @keyframes frolic-accent-pulse {
+          0%, 100% { opacity: 0.78; box-shadow: 0 0 6px rgba(245, 185, 66, 0.45); }
+          50% { opacity: 1; box-shadow: 0 0 12px rgba(245, 185, 66, 0.95); }
+        }
+        @keyframes frolic-podium-pulse {
+          0%, 100% { transform: scaleY(1); }
+          50% { transform: scaleY(0.68); }
         }
 
         /* Explicit responsive layout — immune to spirit.css overrides */
@@ -131,6 +171,7 @@ export default function Header({ onOpenMenu, menuOpen }) {
 
         .frolic-header .frolic-btn-label {
           position: relative;
+          z-index: 2;
           white-space: nowrap;
           line-height: 1;
         }
@@ -215,6 +256,7 @@ export default function Header({ onOpenMenu, menuOpen }) {
         }
         .frolic-header .frolic-live-dot-wrap {
           position: relative;
+          z-index: 2;
           display: inline-flex;
           align-items: center;
           justify-content: center;
@@ -243,19 +285,51 @@ export default function Header({ onOpenMenu, menuOpen }) {
           background-color: #ffffff;
         }
 
-        /* 2. CAMPUS FEED — Amber-Gold Editorial Glass Button */
+        /* 2. CAMPUS FEED — Counter-Orbiting Amber Glass + Pulsing Gold Wire */
         .frolic-header a.frolic-feed-cta {
+          position: relative;
           display: inline-flex;
           flex: 1 1 0%;
           align-items: center;
           justify-content: center;
-          gap: 5px;
           height: clamp(36px, 2.55vw, 48px);
+          padding: 1.5px;
+          border-radius: 4px;
+          overflow: hidden;
+          text-decoration: none;
+          animation: frolic-feed-glow 3.4s ease-in-out infinite;
+        }
+        .frolic-header .frolic-feed-beam {
+          position: absolute;
+          left: 50%;
+          top: 50%;
+          width: 300%;
+          aspect-ratio: 1 / 1;
+          pointer-events: none;
+          background: conic-gradient(
+            from 180deg,
+            rgba(245, 185, 66, 0.22) 0deg,
+            rgba(245, 185, 66, 0.22) 235deg,
+            #f5b942 295deg,
+            #fef3c7 328deg,
+            #f5b942 350deg,
+            rgba(245, 185, 66, 0.22) 360deg
+          );
+          animation: frolic-beam-spin-reverse 4.4s linear infinite;
+        }
+        .frolic-header .frolic-feed-inner {
+          position: relative;
+          z-index: 1;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 5px;
+          width: 100%;
+          height: 100%;
           padding: 0 clamp(6px, 1.3vw, 22px);
-          border-radius: 3px;
-          border: 1px solid rgba(245, 185, 66, 0.48);
-          border-left: 3px solid #f5b942;
-          background-color: rgba(24, 17, 8, 0.84);
+          border-radius: 2.5px;
+          overflow: hidden;
+          background-color: rgba(24, 17, 8, 0.92);
           backdrop-filter: blur(10px);
           color: #fde68a !important;
           font-family: 'Helvetica Neue', Arial, sans-serif;
@@ -263,27 +337,55 @@ export default function Header({ onOpenMenu, menuOpen }) {
           font-weight: 700;
           letter-spacing: 0.05em;
           text-transform: uppercase;
-          text-decoration: none;
-          transition: background-color 200ms ease, border-color 200ms ease, color 200ms ease;
+          transition: background-color 200ms ease, color 200ms ease;
+        }
+        .frolic-header .frolic-feed-accent {
+          position: absolute;
+          left: 0;
+          top: 0;
+          bottom: 0;
+          width: 3px;
+          background-color: #f5b942;
+          pointer-events: none;
+          animation: frolic-accent-pulse 2.6s ease-in-out infinite;
+        }
+        .frolic-header .frolic-feed-sheen {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 0;
+          width: 40%;
+          pointer-events: none;
+          background: linear-gradient(
+            90deg,
+            rgba(245, 185, 66, 0) 0%,
+            rgba(254, 243, 199, 0.2) 50%,
+            rgba(245, 185, 66, 0) 100%
+          );
+          animation: frolic-sheen-sweep 5.2s ease-in-out 1.4s infinite;
         }
         .frolic-header a.frolic-feed-cta .frolic-btn-label {
           color: #fde68a !important;
         }
-        .frolic-header a.frolic-feed-cta:hover {
-          background-color: rgba(245, 185, 66, 0.22);
-          border-color: #f5b942;
+        .frolic-header a.frolic-feed-cta:hover .frolic-feed-inner {
+          background-color: rgba(58, 40, 12, 0.96);
         }
         .frolic-header a.frolic-feed-cta:hover .frolic-btn-label {
           color: #ffffff !important;
         }
         .frolic-header .frolic-feed-star {
+          position: relative;
+          z-index: 2;
           font-size: 10px;
           color: #f5b942;
           flex-shrink: 0;
+          display: inline-block;
+          animation: frolic-star-twinkle 2.8s ease-in-out infinite;
         }
 
-        /* 3. LEADERBOARD — High-Contrast Ivory & Charcoal Button */
+        /* 3. LEADERBOARD — Championship Ivory Plate + Metallic Glint + Live Podium Bars */
         .frolic-header a.frolic-lb-cta {
+          position: relative;
           display: inline-flex;
           flex: 1 1 0%;
           align-items: center;
@@ -293,6 +395,7 @@ export default function Header({ onOpenMenu, menuOpen }) {
           padding: 0 clamp(6px, 1.4vw, 24px);
           border-radius: 3px;
           border: 1px solid rgba(251, 238, 224, 0.95);
+          overflow: hidden;
           background-color: #fbeee0 !important;
           color: #140c09 !important;
           font-family: 'Helvetica Neue', Arial, sans-serif;
@@ -301,8 +404,24 @@ export default function Header({ onOpenMenu, menuOpen }) {
           letter-spacing: 0.04em;
           text-transform: uppercase;
           text-decoration: none;
-          box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+          animation: frolic-lb-glow 3.6s ease-in-out 0.8s infinite;
           transition: background-color 200ms ease, color 200ms ease, transform 150ms ease;
+        }
+        .frolic-header .frolic-lb-sheen {
+          position: absolute;
+          top: 0;
+          bottom: 0;
+          left: 0;
+          width: 44%;
+          pointer-events: none;
+          background: linear-gradient(
+            90deg,
+            rgba(255, 255, 255, 0) 0%,
+            rgba(255, 255, 255, 0.78) 45%,
+            rgba(245, 185, 66, 0.34) 62%,
+            rgba(255, 255, 255, 0) 100%
+          );
+          animation: frolic-sheen-sweep 4.8s ease-in-out 2.2s infinite;
         }
         .frolic-header a.frolic-lb-cta .frolic-btn-label {
           color: #140c09 !important;
@@ -315,11 +434,21 @@ export default function Header({ onOpenMenu, menuOpen }) {
           color: #000000 !important;
         }
         .frolic-header .frolic-lb-icon {
+          position: relative;
+          z-index: 2;
           width: 14px;
           height: 14px;
           flex-shrink: 0;
           display: none;
         }
+        .frolic-header .frolic-lb-bar {
+          transform-box: fill-box;
+          transform-origin: bottom;
+          animation: frolic-podium-pulse 2.2s ease-in-out infinite;
+        }
+        .frolic-header .frolic-lb-bar-1 { animation-delay: 0s; }
+        .frolic-header .frolic-lb-bar-2 { animation-delay: 0.35s; }
+        .frolic-header .frolic-lb-bar-3 { animation-delay: 0.7s; }
 
         @media (min-width: 768px) {
           .frolic-header a.frolic-live-cta,
@@ -336,7 +465,15 @@ export default function Header({ onOpenMenu, menuOpen }) {
           .frolic-header a.frolic-live-cta,
           .frolic-header .frolic-live-beam,
           .frolic-header .frolic-live-sheen,
-          .frolic-header .frolic-live-dot-ping {
+          .frolic-header .frolic-live-dot-ping,
+          .frolic-header a.frolic-feed-cta,
+          .frolic-header .frolic-feed-beam,
+          .frolic-header .frolic-feed-accent,
+          .frolic-header .frolic-feed-sheen,
+          .frolic-header .frolic-feed-star,
+          .frolic-header a.frolic-lb-cta,
+          .frolic-header .frolic-lb-sheen,
+          .frolic-header .frolic-lb-bar {
             animation: none;
           }
         }
