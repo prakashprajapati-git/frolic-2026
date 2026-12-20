@@ -396,6 +396,10 @@ export default function Live() {
       ? 'Full Time'
       : activeMatch?.basketball?.quarterClock || 'Live';
 
+  const activeVolleyballPointsPerSet =
+    activeMatch?.volleyball?.pointsPerSet ||
+    (activeMatch?.division === 'Girls' ? 15 : 25);
+
   const emptyStateLabel =
     statusFilter === 'LIVE'
       ? `No Live ${sportFilter === 'ALL' ? '' : `${sportFilter} `}Matches Right Now`
@@ -765,7 +769,7 @@ export default function Live() {
                     { sport: 'Cricket', desc: 'Runs · Overs · Extras · Auto Ball Log' },
                     { sport: 'Football', desc: 'Live Score · Goal Scorers & Time' },
                     { sport: 'Basketball', desc: 'Q1–Q4 Scores · Point Leaders' },
-                    { sport: 'Volleyball', desc: 'Best of 3 Sets · 25 Pts Each' },
+                    { sport: 'Volleyball', desc: 'Best of 3 Sets · 15 (G) / 25 (B) Pts' },
                   ].map((item) => (
                     <div
                       key={item.sport}
@@ -1478,16 +1482,24 @@ export default function Live() {
                               {activeMatch.teamA.code}
                             </span>
                           </td>
-                          {activeMatch.volleyball.sets?.map((s) => (
-                            <td
-                              key={s.label}
-                              className={`px-3 py-3 text-center font-semibold ${
-                                s.a > s.b ? 'text-[#fde68a]' : 'text-[#fbeee0]/65'
-                              }`}
-                            >
-                              {s.a}
-                            </td>
-                          ))}
+                          {activeMatch.volleyball.sets?.map((s) => {
+                            const isUnplayed =
+                              activeMatch.status === 'FT' && s.a === 0 && s.b === 0;
+                            return (
+                              <td
+                                key={s.label}
+                                className={`px-3 py-3 text-center font-semibold ${
+                                  isUnplayed
+                                    ? 'text-[#fbeee0]/30'
+                                    : s.a > s.b
+                                      ? 'text-[#fde68a]'
+                                      : 'text-[#fbeee0]/65'
+                                }`}
+                              >
+                                {isUnplayed ? '—' : s.a}
+                              </td>
+                            );
+                          })}
                           <td className="px-4 py-3 text-right font-display text-[20px] font-black text-[#fde68a]">
                             {activeMatch.teamA.score}
                           </td>
@@ -1503,16 +1515,24 @@ export default function Live() {
                               {activeMatch.teamB.code}
                             </span>
                           </td>
-                          {activeMatch.volleyball.sets?.map((s) => (
-                            <td
-                              key={s.label}
-                              className={`px-3 py-3 text-center font-semibold ${
-                                s.b > s.a ? 'text-[#fde68a]' : 'text-[#fbeee0]/65'
-                              }`}
-                            >
-                              {s.b}
-                            </td>
-                          ))}
+                          {activeMatch.volleyball.sets?.map((s) => {
+                            const isUnplayed =
+                              activeMatch.status === 'FT' && s.a === 0 && s.b === 0;
+                            return (
+                              <td
+                                key={s.label}
+                                className={`px-3 py-3 text-center font-semibold ${
+                                  isUnplayed
+                                    ? 'text-[#fbeee0]/30'
+                                    : s.b > s.a
+                                      ? 'text-[#fde68a]'
+                                      : 'text-[#fbeee0]/65'
+                                }`}
+                              >
+                                {isUnplayed ? '—' : s.b}
+                              </td>
+                            );
+                          })}
                           <td className="px-4 py-3 text-right font-display text-[20px] font-black text-[#fbeee0]">
                             {activeMatch.teamB.score}
                           </td>
@@ -1526,7 +1546,7 @@ export default function Live() {
                   <div className="flex items-center gap-2 font-helvetica text-[11px] uppercase tracking-[0.12em]">
                     <span className="text-[#fbeee0]/50">SET FORMAT:</span>
                     <span className="font-semibold text-[#fbeee0]">
-                      Best of 3 · 25 Points / Set
+                      Best of 3 · {activeVolleyballPointsPerSet} Points / Set
                     </span>
                   </div>
                   <div className="flex items-center gap-2 font-helvetica text-[11px] uppercase tracking-[0.12em]">

@@ -16,6 +16,13 @@ function calcEcon(runs, balls) {
   return balls > 0 ? (runs / (balls / 6)).toFixed(2) : '0.00';
 }
 
+function getVolleyballTargetPoints(match) {
+  if (typeof match?.volleyball?.pointsPerSet === 'number' && match.volleyball.pointsPerSet > 0) {
+    return match.volleyball.pointsPerSet;
+  }
+  return match?.division === 'Girls' ? 15 : 25;
+}
+
 function createInningsState(battingCode, bowlingCode, openingNames = {}) {
   const strikerName = openingNames.striker?.trim() || `${battingCode} Batter 1`;
   const nonStrikerName = openingNames.nonStriker?.trim() || `${battingCode} Batter 2`;
@@ -281,14 +288,16 @@ export function createMatch({
     };
   }
 
-  // Volleyball (Best of 3 · 25 Points/Set including decider)
+  // Volleyball: Best of 3 — Girls = 15 Points/Set, Boys = 25 Points/Set
+  const pointsPerSet = division === 'Girls' ? 15 : 25;
   return {
     ...base,
-    round: `${round} · Best of 3`,
+    round: `${round} · Best of 3 (${pointsPerSet} pts)`,
     statusNote: 'Set 1 In Progress (0–0)',
     teamA: { ...base.teamA, score: '0', meta: 'Sets Won' },
     teamB: { ...base.teamB, score: '0', meta: 'Sets Won' },
     volleyball: {
+      pointsPerSet,
       sets: [
         { label: 'Set 1', a: 0, b: 0 },
         { label: 'Set 2', a: 0, b: 0 },
@@ -891,6 +900,7 @@ export function removeBasketballScorer(match, index) {
 }
 
 export function updateVolleyballSet(match, { setIndex, side, delta }) {
+  const pointsPerSet = getVolleyballTargetPoints(match);
   const sets = (match.volleyball?.sets || []).map((s, idx) => {
     if (idx !== setIndex) return s;
     return {
@@ -900,12 +910,12 @@ export function updateVolleyballSet(match, { setIndex, side, delta }) {
     };
   });
 
-  // Official FROLIC-26 rule: Best of 3, every set (including 3rd decider) to 25 pts (win by 2)
+  // Girls: 15 pts/set (win by 2) · Boys: 25 pts/set (win by 2) · Best of 3 (2–0 finishes immediately)
   let setsA = 0;
   let setsB = 0;
   sets.forEach((s) => {
-    if (s.a >= 25 && s.a - s.b >= 2) setsA += 1;
-    else if (s.b >= 25 && s.b - s.a >= 2) setsB += 1;
+    if (s.a >= pointsPerSet && s.a - s.b >= 2) setsA += 1;
+    else if (s.b >= pointsPerSet && s.b - s.a >= 2) setsB += 1;
   });
 
   const summary = sets
@@ -913,19 +923,29 @@ export function updateVolleyballSet(match, { setIndex, side, delta }) {
     .map((s) => `${s.a}–${s.b}`)
     .join(', ');
 
-  let statusNote = summary ? `Sets: ${summary}` : 'Set 1 In Progress';
+  const isMatchWon = setsA >= 2 || setsB >= 2;
+  let statusNote = summary ? `Sets: ${summary}` : 'Set 1 In Progress (0–0)';
   if (setsA >= 2) statusNote = `${match.teamA.code} won ${setsA}–${setsB} (${summary})`;
   else if (setsB >= 2) statusNote = `${match.teamB.code} won ${setsB}–${setsA} (${summary})`;
 
-  return {
+  const nextMatch = {
     ...match,
-    status: setsA >= 2 || setsB >= 2 ? 'FT' : match.status,
-    completedAt: setsA >= 2 || setsB >= 2 ? Date.now() : match.completedAt,
+    status: isMatchWon ? 'FT' : match.status,
     statusNote,
     teamA: { ...match.teamA, score: String(setsA) },
     teamB: { ...match.teamB, score: String(setsB) },
-    volleyball: { sets },
+    volleyball: {
+      ...match.volleyball,
+      pointsPerSet,
+      sets,
+    },
   };
+
+  if (isMatchWon) {
+    nextMatch.completedAt = match.completedAt || Date.now();
+  }
+
+  return nextMatch;
 }
 
 export function finalizeMatch(match) {
@@ -987,6 +1007,56 @@ export function finalizeMatch(match) {
       football: {
         ...match.football,
         clock: 'FT',
+      },
+    };
+  }
+
+  if (match.sport === 'Volleyball' && match.volleyball) {
+    const pointsPerSet = getVolleyballTargetPoints(match);
+    const sets = match.volleyball.sets || [];
+
+    // First count officially won sets (win by 2)
+    let setsA = 0;
+    let setsB = 0;
+    sets.forEach((s) => {
+      if (s.a >= pointsPerSet && s.a - s.b >= 2) setsA += 1;
+      else if (s.b >= pointsPerSet && s.b - s.a >= 2) setsB += 1;
+    });
+
+    // If manually ended early (e.g., 15–14 sudden death or retirement), award played sets by lead
+    if (setsA < 2 && setsB < 2) {
+      let manualA = 0;
+      let manualB = 0;
+      sets.forEach((s) => {
+        if (s.a > s.b) manualA += 1;
+        else if (s.b > s.a) manualB += 1;
+      });
+      setsA = manualA;
+      setsB = manualB;
+    }
+
+    const summary = sets
+      .filter((s) => s.a > 0 || s.b > 0)
+      .map((s) => `${s.a}–${s.b}`)
+      .join(', ');
+
+    let statusNote = summary ? `Full Time (${summary})` : 'Full Time';
+    if (setsA > setsB) {
+      statusNote = `${match.teamA.code} won ${setsA}–${setsB}${summary ? ` (${summary})` : ''}`;
+    } else if (setsB > setsA) {
+      statusNote = `${match.teamB.code} won ${setsB}–${setsA}${summary ? ` (${summary})` : ''}`;
+    }
+
+    return {
+      ...match,
+      status: 'FT',
+      completedAt: match.completedAt || now,
+      statusNote,
+      teamA: { ...match.teamA, score: String(setsA) },
+      teamB: { ...match.teamB, score: String(setsB) },
+      volleyball: {
+        ...match.volleyball,
+        pointsPerSet,
       },
     };
   }
