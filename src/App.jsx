@@ -7,6 +7,7 @@ import Leaderboard from './pages/Leaderboard';
 import Teams from './pages/Teams';
 import Gallery from './pages/Gallery';
 import Live from './pages/Live';
+import CampusFeed from './pages/CampusFeed';
 import FAQ from './pages/FAQ';
 import Admin from './pages/Admin';
 
@@ -19,6 +20,8 @@ export default function App() {
           <Route path="/events" element={<Events />} />
           <Route path="/schedule" element={<Schedule />} />
           <Route path="/live" element={<Live />} />
+          <Route path="/feed" element={<CampusFeed />} />
+          <Route path="/campus-feed" element={<Navigate to="/feed" replace />} />
           <Route path="/leaderboard" element={<Leaderboard />} />
           <Route path="/teams" element={<Teams />} />
           <Route path="/gallery" element={<Gallery />} />
